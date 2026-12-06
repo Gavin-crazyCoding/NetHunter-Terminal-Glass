@@ -531,3 +531,65 @@ claude = 2.1.337 (Claude Code)
 ### 最终状态
 `assets/bin_<arch>/kali` 与官方**逐字节一致**（diff 验证）喵；
 挂载六项齐全、`/data` 无 nosuid、su 可提权、claude 正常喵。
+
+## 最终根因：mount namespace（这才是 claude 报错的真凶）
+
+前面几轮修的都是表层症状，真正的根因在最后才暴露出来喵。
+
+### 症状回顾
+```
+(claude) Error: Can't access working directory /root/projects:
+              Path "/root/projects" does not exist
+```
+
+### 完整因果链
+
+**① KernelSU 的 `su -M -p` 会创建新的 mount namespace 喵**
+```
+su -c        -> mnt:[4026535495]   同一 ns ✓
+su -M -c     -> mnt:[4026532631]   新 ns ✗
+su -M -p -c  -> mnt:[4026532631]   新 ns ✗
+```
+官方 `assets/bin_<arch>/kali` 在 KernelSU 上正好走 `K_SU` 分支
+（`su -M -p -c`），于是 chroot 活在**另一个 namespace** 里，
+**看不到 App 侧挂的 `/proc`** 喵。
+
+**② 没有 `/proc` 就没有 `/proc/self/cwd` 喵**
+`claude` 是 Node SEA 单文件应用，它用
+`readlink("/proc/self/cwd")` 来定位工作目录喵。拿不到就直接 abort 喵。
+
+**③ Android 12+ 的 mount namespace 隔离让"静默失败"喵**
+- toybox 的 `mount -t proc` 在 App 上下文里**返回 0 但根本没挂上**
+- `mountpoint` 检查也会误判"已挂载"
+- 结果 `$MNT/proc` 是个**空目录** —— 看起来挂了，其实什么都没有喵
+
+**④ 官方 Launcher 为什么没问题喵**
+它是在**自己的 namespace** 里挂的 `/proc`，而终端 App 在**另一个 namespace** ——
+两边天然隔离，所以终端侧看到的是"没挂载"，需要自己再挂一次喵。
+
+### 修复清单
+
+| 位置 | 改动 |
+|---|---|
+| `assets/bin_<arch>/kali` | KernelSU 分支 `SU2="$SU1 -c"`（不切 ns，保留 `-c`） |
+| `ChrootManager.ensureProc()` | 用 **busybox_nh** 挂 `/proc`（toybox 会静默失败） |
+| `ChrootManager.isMounted()` | 额外要求 `/proc` 里**真的有条目** |
+| `NeoTermActivity.maybeMountChroot()` | `ensureProc()` 必须**先于** `isMounted()` 判断（否则死循环） |
+
+### 验证
+```
+App ns 内 /proc 条目: 1080
+claude = [Error: Input must be provided ...]   ← 真正启动了，等输入 ✓
+```
+对比修改前：
+```
+claude = [Error: Can't access working directory /root/projects ...] ✗
+```
+
+### Release 构建
+`buildTypes.release` 现在用 NetHunter 官方 keystore 签名
+（`nethunter-debug.jks` / `nethunter`），`minifyEnabled = false`
+（反射路径不能混淆）喵。
+`build_nhterm.sh` 同时产出 debug + release 两个 APK 喵。
+
+GitHub Release：https://github.com/Gavin-crazyCoding/NetHunter-Terminal-Glass/releases/tag/v1.0.0-glass
