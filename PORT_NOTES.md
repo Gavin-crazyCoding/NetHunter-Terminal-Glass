@@ -477,3 +477,57 @@ chroot 内：cd /root && pwd   → /root                ✓
 ### 构建脚本
 新增 `build_nhterm.sh`（工作区根）：同步 → chroot 内编译 → 取回 APK，
 避免每次手写长命令出错喵。
+
+## 深度修复：原生挂载 vs 官方 Launcher（对照官方源码定位）
+
+主人实测：终端原生挂载后 `claude` 报
+`Can't access working directory /root/projects`，而用官方 Launcher 挂载就没问题喵。
+
+### 定位方法
+用主人提供的官方源码 `kali-nethunter-term-main` / `kali-nethunter-app-main`
+逐项对比挂载脚本和会话创建方式喵。
+
+### 找到的 4 处真实差异
+
+**① `/data` 带 nosuid（最关键）喵**
+官方 `bootkali_init` 第一件事就是：
+```sh
+mount -o remount,suid /data
+chmod +s "$MNT/usr/bin/sudo"
+```
+Android 的 `/data` 默认 `nosuid`，少了这一行，chroot 里 setuid 的 su/sudo
+**提不了权** → `su -l root` 失败 → 一切需要真 /root 的工具全崩喵。
+
+**② `/dev/fd` 符号链接建错地方喵**
+我们原来建在**宿主**的 `/dev/fd`，官方建在 **chroot 内**的 `$MNT/dev/fd` 喵。
+这是原实现里的真 bug 喵。
+
+**③ sdcard 绑定路径喵**
+官方 `f_mount_sdcard` 按 `$EXTERNAL_STORAGE` → `/storage/emulated/0` →
+`/storage/emulated/legacy` → `/storage/sdcard0` → `/sdcard` 顺序挑第一个存在
+的 bind 上去喵。我们只用一条路径，还依赖 `$EXTERNAL_STORAGE` ——
+而它在我们 `su -c` 的子 shell 里**是空的**喵。
+
+**④ 早期版本遗留的「初始命令」偏好喵**
+里面写着 `exec su -c '/system/bin/chroot ... /bin/su -l root'`，
+但这台 ROM 的 `/system/bin/chroot` 只是 toybox 软链接、applet 实际不存在，
+于是终端直接报 `no such file or directory` 并以**代码 127**退出，
+之后整个终端无法输入喵。
+官方走的是 `executablePath` + `assets/bin_<arch>/kali`，**初始命令必须为空**喵。
+
+### 关键认知：getcwd 语义
+
+Node / claude（SEA 二进制）用 `process.cwd()` → `getcwd()` syscall。
+在 chroot 里如果 cwd 解析成**宿主绝对路径**，Node 再去 stat 就"不存在"喵。
+实测（官方挂载后）：
+```
+pwd  = /root/projects
+node = /root/projects      ← getcwd 正确
+claude = 2.1.337 (Claude Code)
+```
+所以**只要挂载方式对（suid + 正确路径），getcwd 就会返回 chroot 内路径**，
+不需要 pivot_root / unshare 这类 namespace 技巧喵。
+
+### 最终状态
+`assets/bin_<arch>/kali` 与官方**逐字节一致**（diff 验证）喵；
+挂载六项齐全、`/data` 无 nosuid、su 可提权、claude 正常喵。
