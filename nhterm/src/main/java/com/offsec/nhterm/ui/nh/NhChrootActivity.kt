@@ -212,7 +212,7 @@ class NhChrootActivity : AppCompatActivity() {
 
   /** 自检当前终端环境喵 */
   private fun checkKaliEnv() = runAsync(getString(R.string.nh_btn_kali_check)) {
-    appendLog(KaliSession.diagnostics())
+    appendLog(KaliSession.diagnostics(this@NhChrootActivity))
     true
   }
 

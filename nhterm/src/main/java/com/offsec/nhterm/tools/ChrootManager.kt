@@ -63,7 +63,12 @@ object ChrootManager {
    * 幂等：已经挂载则直接返回成功喵。
    */
   fun mount(): Pair<Boolean, String> {
-    if (isMounted()) return true to "Kali chroot 已挂载"
+    if (isMounted()) {
+      // 官方 bootkali_init 判定六项齐全才算好，
+      // 但 sdcard 偶尔会被别的流程解掉 —— 顺手补一下喵。
+      ensureSdcard()
+      return true to "Kali chroot 已挂载"
+    }
     if (!hasRoot()) return false to "没有 root 权限，无法挂载 chroot"
 
     // 直接调 NetHunter 官方 bootkali_init 脚本喵。
@@ -94,6 +99,30 @@ object ChrootManager {
 
   /** Application context，用于释放官方脚本喵 */
   private var appContext: android.content.Context? = null
+
+  /**
+   * 补挂 sdcard 喵。
+   *
+   * 官方 f_mount_sdcard 的做法：按 EXTERNAL_STORAGE → /storage/emulated/0
+   * → /storage/emulated/legacy → /storage/sdcard0 → /sdcard 的顺序，
+   * 挑第一个存在的 bind 上去喵。
+   */
+  fun ensureSdcard() {
+    val c = CHROOT
+    val current = runCatching { File("/proc/mounts").readText() }.getOrDefault("")
+    if (current.contains("$c/sdcard ")) return
+    // 官方 f_mount_sdcard 会按 EXTERNAL_STORAGE → /storage/emulated/0 →
+    // /storage/emulated/legacy → /storage/sdcard0 → /sdcard 的顺序挑一个 bind 上去喵。
+    // 注意：这里**必须用绝对路径**，不能依赖 $EXTERNAL_STORAGE ——
+    // 我们是通过 `su -c "<cmd>"` 跑的，那个子 shell 里拿不到 Android 的环境变量喵。
+    val cmd = buildString {
+      append("mkdir -p $c/sdcard; ")
+      append("for d in /storage/emulated/0 /storage/emulated/legacy /storage/sdcard0 /sdcard; do ")
+      append("if [ -d \"\$d\" ]; then mount -o bind \"\$d\" $c/sdcard 2>/dev/null && break; fi; ")
+      append("done")
+    }
+    su(cmd)
+  }
 
   /** 判断 su 是否可用喵（不依赖 libsu 初始化） */
   private fun hasRoot(): Boolean = runCatching {
@@ -126,6 +155,17 @@ object ChrootManager {
   private fun buildMountCommands(): List<String> {
     val c = CHROOT
     return listOf(
+      // 关键喵：官方 bootkali_init 的第一件事就是
+      //   `mount -o remount,suid /data`
+      // Android 的 /data 默认带 nosuid，chroot 里 chmod +s 的 su/sudo
+      // 就提不了权 —— 表现是「进了 chroot 但 su -l root 失败」，
+      // 于是 node/claude 这类需要 /root 的工具报
+      // "Can't access working directory /root" 喵。
+      // 少了这一行，就是「官方 Launcher 挂载正常、我们挂载异常」的根本原因喵。
+      "mount -o remount,suid /data 2>/dev/null || true",
+      "chmod +s $c/usr/bin/sudo 2>/dev/null || true",
+      "chmod +s $c/bin/su 2>/dev/null || true",
+
       // 基础目录喵
       "mkdir -p $c/dev $c/dev/pts $c/dev/shm $c/proc $c/sys $c/system $c/sdcard $c/dev/binderfs",
 
@@ -143,7 +183,8 @@ object ChrootManager {
       "[ -d /dev/binderfs ] && { mountpoint -q $c/dev/binderfs || mount -r -o bind /dev/binderfs $c/dev/binderfs; } || true",
 
       // sdcard 喵
-      "mountpoint -q $c/sdcard || mount -o bind /sdcard $c/sdcard",
+      // 官方 f_mount_sdcard：挑第一个存在的存储路径 bind 上去喵
+      "mountpoint -q $c/sdcard || { for d in /storage/emulated/0 /storage/emulated/legacy /storage/sdcard0 /sdcard; do [ -d \"\$d\" ] && mount -o bind \"\$d\" $c/sdcard 2>/dev/null && break; done; }",
 
       // /dev/net/tun（VPN、代理要用）喵
       "[ -e /dev/net/tun ] || { mkdir -p /dev/net; mknod /dev/net/tun c 10 200; }",
@@ -151,7 +192,11 @@ object ChrootManager {
       "[ -e $c/dev/net/tun ] || mount -o bind /dev/net/tun $c/dev/net/tun 2>/dev/null || true",
 
       // /dev/fd 等符号链接（官方也建）喵
-      "[ -e /dev/fd ] || ln -s /proc/self/fd /dev/fd 2>/dev/null || true",
+      // 官方建的是 chroot 里的 /dev/fd 等符号链接喵
+      "[ -e $c/dev/fd ] || ln -s /proc/self/fd $c/dev/fd 2>/dev/null || true",
+      "[ -e $c/dev/stdin ] || ln -s /proc/self/fd/0 $c/dev/stdin 2>/dev/null || true",
+      "[ -e $c/dev/stdout ] || ln -s /proc/self/fd/1 $c/dev/stdout 2>/dev/null || true",
+      "[ -e $c/dev/stderr ] || ln -s /proc/self/fd/2 $c/dev/stderr 2>/dev/null || true",
 
       // DNS：把设备当前的 DNS 写进 chroot喵
       "true > $c/etc/resolv.conf",

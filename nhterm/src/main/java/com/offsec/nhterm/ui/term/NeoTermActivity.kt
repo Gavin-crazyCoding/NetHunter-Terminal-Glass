@@ -166,6 +166,13 @@ class NeoTermActivity : AppCompatActivity(), ServiceConnection, SharedPreference
    */
   private fun maybeMountChroot() {
     ChrootManager.init(this)
+    // 诊断日志写到 App 自己的目录，方便用 /proc/<pid>/root 读喵
+    runCatching {
+      java.io.File(filesDir, "kali_diag.log").writeText(
+        "maybeMountChroot: mounted=${ChrootManager.isMounted()} mode=${ChrootManager.mode()}\n"
+      )
+    }
+    android.util.Log.i("NhKali", "maybeMountChroot: mounted=${ChrootManager.isMounted()} mode=${ChrootManager.mode()}")
     // 已挂载：确保终端环境也切到 Kali（可能是上次挂了但没切）喵
     if (ChrootManager.isMounted()) {
       ensureKaliTerminal()
@@ -208,11 +215,23 @@ class NeoTermActivity : AppCompatActivity(), ServiceConnection, SharedPreference
    * 后者才是 `claude` 报 `Path "/root" does not exist` 的根因喵。
    */
   private fun ensureKaliTerminal() {
+    // 关键喵：先把历史遗留的「初始命令」清掉喵。
+    // 早期版本把 chroot 切换写进了初始命令，导致每次开终端都刷一长串
+    // export，还会引用本 ROM 上不存在的 /system/bin/chroot，
+    // 终端直接报 "no such file or directory" 然后退出（代码 127）喵。
+    // 官方走的是 executablePath + assets/bin_<arch>/kali 脚本，
+    // 初始命令必须始终为空喵。
+    val cleaned = KaliSession.cleanupLegacyInitialCommand(this)
+    if (cleaned) {
+      android.util.Log.i("NhKali", "legacy initial command cleaned")
+    }
+
     if (!ChrootManager.isMounted()) return
-    if (KaliSession.isEnabled(this)) return
+    // sdcard 偶尔会被别的流程解掉，顺手补一下喵
+    ChrootManager.ensureSdcard()
     val applied = KaliSession.enableKaliTerminal(this)
-    if (applied) {
-      // 只提示一次，不吵喵
+    android.util.Log.i("NhKali", "enableKaliTerminal -> $applied")
+    if (applied && !KaliSession.isEnabled(this)) {
       Toast.makeText(this, R.string.kali_term_switched, Toast.LENGTH_SHORT).show()
     }
   }
