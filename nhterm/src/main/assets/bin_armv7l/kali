@@ -72,7 +72,9 @@ for f in --version -v -V --help; do
       ## directory via readlink("/proc/self/cwd")) fails with
       ##   "Can't access working directory /root: Path /root does not exist".
       ## Plain "su -c" stays in the current mount namespace and works.
-      SU2=("${U_SU[@]}")
+      ## Keep the "-c" flag: without it su would treat the command
+      ## string as a user name ("Error: Unknown user: ...").
+      SU2="$SU1 -c"
       ;;
   esac
   [ -n "$SU_FLAVOR" ] && [ "$SU_FLAVOR" != "unknown" ] && break
@@ -113,5 +115,9 @@ export SHLVL=1
 # Lets pass a binky export here too ;)
 export YOU_KNOW_WHAT=THIS_IS_KALI_LINUX_NETHUNTER_FROM_JAVA_BINKY
 
+## NOTE: the command must stay quoted.
+## SU2 expands to "su -c" (without quotes), so an unquoted expansion
+## would make su treat the whole command string as a USER name:
+##   Error: Unknown user: /system/bin/chroot ... /bin/su
 $SU2 "/system/bin/chroot /data/local/nhsystem/kalifs /bin/su"
 

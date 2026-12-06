@@ -30,6 +30,15 @@ android {
         storePassword 'nethunter'
         keyPassword 'nethunter'
       }
+      // Release 签名喵：沿用 NetHunter 官方的 debug keystore，
+      // 这样 release APK 可以直接覆盖安装到已有 NetHunter 上喵。
+      // （不混淆：minifyEnabled 保持 false，避免反射/插件相关的运行期问题喵）
+      release {
+        storeFile file('nethunter-debug.jks')
+        keyAlias 'nethunter'
+        storePassword 'nethunter'
+        keyPassword 'nethunter'
+      }
     }
     sourceSets {
       main {
@@ -40,6 +49,10 @@ android {
   buildTypes {
     release {
       debuggable false
+      minifyEnabled false
+      shrinkResources false
+      signingConfig signingConfigs.release
+      proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
     }
   }
   compileOptions {
