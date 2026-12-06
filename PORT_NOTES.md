@@ -425,3 +425,55 @@ SplashActivity + IconRainView：照搬 Dolphy Matrix 图标雨（120 图标/14 �
 ### 编译中修掉的两个典型 bug
 1. `assets/routers/*.json` 出现在 KDoc 里，`*/` 提前闭合块注释 —— 改成 `//` 单行注释喵
 2. `assets.list()` 返回 `Array<String>?`，用 `emptyArray()` 导致类型推断失败 —— 改成显式 `List<String>` 喵
+
+## 修复：原生挂载后终端仍在 Android shell（主人实测 `claude` 报 `/root` 不存在）
+
+### 现象
+```
+─(root㉿kali)-[~]
+└─# claude
+Error: Can't access working directory /root: Path "/root" does not exist
+```
+官方 Launcher 挂载就没这问题喵。
+
+### 根因
+官方 NHLauncher 的挂载是**两步**，我原来只做了第一步喵：
+1. `bootkali_init` —— 挂载 /proc /sys /dev /system /sdcard（已实现）喵
+2. `assets/bin_aarch64/kali` —— **作为终端的「初始命令」**，先 unset Android 的
+   PATH/HOME/LD_*，再 `chroot` 进 Kali（**原来漏了**）喵
+
+漏掉第 2 步的后果喵：
+- 终端进程的 PATH 是 Android 的（`/system/bin` 在最前）喵
+- `node` / `claude` 解析不到 Kali 版本，或解析到 Android 的 bionic 版喵
+- Android 的 bionic 程序去 stat `/root` —— Android 根目录没这个路径 → 报 "does not exist" 喵
+
+实测证据喵：
+```
+chroot 内：command -v node   → /usr/bin/node       ✓
+chroot 内：command -v claude → /usr/local/bin/claude ✓
+chroot 内：cd /root && pwd   → /root                ✓
+```
+
+### 修复
+新增 `tools/KaliSession.kt` 喵：
+- `buildInitialCommand()` 生成切进 Kali 的初始命令：
+  ```
+  export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/data/adb/ksu/bin:/data/adb/magisk:$PATH;
+  export HOME=/root; export TMP=/tmp; export TMPDIR=/tmp; export USER=root; export LOGNAME=root;
+  export TERM=xterm-256color; export LANG=en_US.UTF-8;
+  exec su -c '/system/bin/chroot /data/local/nhsystem/kali-arm64 /bin/su -l root'
+  ```
+- 写进 nhterm 的偏好键 `neoterm_general_initial_command`
+  （即 `NeoPreference.getInitialCommand()` 读的那个）喵
+- 与官方的差别：官方 `unset PATH` 后 chroot（Android 工具全没了），
+  我们是 **Kali PATH 前置 + chroot**，两边工具都能用，更实用喵
+
+接入点喵：
+- `NeoTermActivity.maybeMountChroot()` —— 挂载成功后自动切换，
+  新建会话直接是 `root@kali:~` 喵
+- `NhChrootActivity` —— 新增「切换到 Kali 终端」和「自检终端环境」两个按钮喵
+- `ChrootManager` —— 新增 `shellEnvProbe()` / `probeKaliBinary()` / `probeChrootPath()` 探针喵
+
+### 构建脚本
+新增 `build_nhterm.sh`（工作区根）：同步 → chroot 内编译 → 取回 APK，
+避免每次手写长命令出错喵。

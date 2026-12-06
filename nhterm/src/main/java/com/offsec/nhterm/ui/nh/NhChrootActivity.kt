@@ -17,6 +17,7 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import com.offsec.nhterm.R
 import com.offsec.nhterm.tools.ChrootManager
+import com.offsec.nhterm.tools.KaliSession
 import com.offsec.nhterm.tools.GlassStyle
 import com.offsec.nhterm.tools.JellyTouch
 import com.offsec.nhterm.tools.NhScripts
@@ -115,6 +116,8 @@ class NhChrootActivity : AppCompatActivity() {
     // 操作按钮喵
     content.addView(spaced(actionRow(getString(R.string.nh_btn_mount)) { doMount() }))
     content.addView(spaced(actionRow(getString(R.string.nh_btn_unmount)) { doUnmount() }))
+    content.addView(spaced(actionRow(getString(R.string.nh_btn_kali_term)) { toggleKaliTerminal() }))
+    content.addView(spaced(actionRow(getString(R.string.nh_btn_kali_check)) { checkKaliEnv() }))
     content.addView(spaced(actionRow(getString(R.string.nh_btn_backup)) { doBackup() }))
     content.addView(spaced(actionRow(getString(R.string.nh_btn_restore)) { doRestore() }))
 
@@ -159,6 +162,17 @@ class NhChrootActivity : AppCompatActivity() {
   private fun doMount() = runAsync(getString(R.string.nh_btn_mount)) {
     val (ok, log) = ChrootManager.mount()
     appendLog(log.ifBlank { if (ok) "挂载成功" else "挂载失败" })
+    // 挂载成功后自动把终端切进 Kali 环境喵。
+    // 这样新建的会话直接就是 `root@kali:~`，而不是 Android shell ——
+    // 否则 PATH 里 /system/bin 优先，node/claude 这类工具会用 Android 的版本，
+    // 然后报 "Path /root does not exist" 喵。
+    if (ok && !KaliSession.isEnabled(this@NhChrootActivity)) {
+      val applied = KaliSession.enableKaliTerminal(this@NhChrootActivity)
+      appendLog(
+        if (applied) "✓ 已自动切换终端到 Kali 环境（新建会话生效）喵"
+        else "⚠ 自动切换失败，请手动点「切换到 Kali 终端」喵"
+      )
+    }
     ok
   }
 
@@ -166,6 +180,40 @@ class NhChrootActivity : AppCompatActivity() {
     val (ok, log) = ChrootManager.unmount()
     appendLog(log.ifBlank { if (ok) "卸载完成" else "卸载失败" })
     ok
+  }
+
+  /**
+   * 切换终端环境：在 Android shell ↔ Kali chroot 之间切喵。
+   *
+   * 这就是官方 NHLauncher 用 `assets/bin_aarch64/kali` 做的事喵——
+   * 挂载只是第一步，把会话切进 chroot 才是关键喵。
+   */
+  private fun toggleKaliTerminal() = runAsync(getString(R.string.nh_btn_kali_term)) {
+    if (KaliSession.isEnabled(this@NhChrootActivity)) {
+      val ok = KaliSession.disableKaliTerminal(this@NhChrootActivity)
+      appendLog(
+        if (ok) "✓ 已切回 Android shell（新建会话生效）喵"
+        else "✗ 切回失败喵"
+      )
+      ok
+    } else {
+      if (!ChrootManager.isMounted()) {
+        appendLog("✗ chroot 还没挂载，先挂载再切喵")
+        return@runAsync false
+      }
+      val ok = KaliSession.enableKaliTerminal(this@NhChrootActivity)
+      appendLog(
+        if (ok) "✓ 已切换到 Kali 终端（**新建会话**生效，旧会话需重开）喵"
+        else "✗ 切换失败喵"
+      )
+      ok
+    }
+  }
+
+  /** 自检当前终端环境喵 */
+  private fun checkKaliEnv() = runAsync(getString(R.string.nh_btn_kali_check)) {
+    appendLog(KaliSession.diagnostics())
+    true
   }
 
   /** 备份：生成到 /sdcard/nhterm-backup/kali-<时间>.tar.gz喵 */

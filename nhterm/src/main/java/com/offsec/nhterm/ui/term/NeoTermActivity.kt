@@ -35,6 +35,7 @@ import com.offsec.nhterm.frontend.session.terminal.*
 import com.offsec.nhterm.services.NeoTermService
 import com.offsec.nhterm.tools.BackgroundManager
 import com.offsec.nhterm.tools.ChrootManager
+import com.offsec.nhterm.tools.KaliSession
 import com.offsec.nhterm.tools.GlassStyle
 import com.offsec.nhterm.tools.JellyTouch
 import com.offsec.nhterm.tools.GraphicToolDialog
@@ -165,12 +166,17 @@ class NeoTermActivity : AppCompatActivity(), ServiceConnection, SharedPreference
    */
   private fun maybeMountChroot() {
     ChrootManager.init(this)
-    if (ChrootManager.isMounted()) return
+    // 已挂载：确保终端环境也切到 Kali（可能是上次挂了但没切）喵
+    if (ChrootManager.isMounted()) {
+      ensureKaliTerminal()
+      return
+    }
 
     when (ChrootManager.mode()) {
       ChrootManager.MODE_AUTO -> {
         val result = ChrootManager.mount()
         Toast.makeText(this, result.second, Toast.LENGTH_SHORT).show()
+        if (result.first) ensureKaliTerminal()
       }
       ChrootManager.MODE_ASK -> {
         MaterialAlertDialogBuilder(this, R.style.DialogStyle)
@@ -179,16 +185,35 @@ class NeoTermActivity : AppCompatActivity(), ServiceConnection, SharedPreference
           .setPositiveButton(R.string.chroot_mount_ok) { _, _ ->
             val result = ChrootManager.mount()
             Toast.makeText(this, result.second, Toast.LENGTH_SHORT).show()
+            if (result.first) ensureKaliTerminal()
           }
           .setNeutralButton(R.string.chroot_mount_always) { _, _ ->
             ChrootManager.setMode(ChrootManager.MODE_AUTO)
             val result = ChrootManager.mount()
             Toast.makeText(this, result.second, Toast.LENGTH_SHORT).show()
+            if (result.first) ensureKaliTerminal()
           }
           .setNegativeButton(android.R.string.no, null)
           .show()
       }
       ChrootManager.MODE_NEVER -> Unit
+    }
+  }
+
+  /**
+   * 确保新会话进的是 Kali 环境而不是 Android shell 喵。
+   *
+   * 这是官方 NHLauncher 的第二步（`assets/bin_aarch64/kali`）喵：
+   * 挂载只解决"文件系统在不在"，不解决"会话是不是 Kali"——
+   * 后者才是 `claude` 报 `Path "/root" does not exist` 的根因喵。
+   */
+  private fun ensureKaliTerminal() {
+    if (!ChrootManager.isMounted()) return
+    if (KaliSession.isEnabled(this)) return
+    val applied = KaliSession.enableKaliTerminal(this)
+    if (applied) {
+      // 只提示一次，不吵喵
+      Toast.makeText(this, R.string.kali_term_switched, Toast.LENGTH_SHORT).show()
     }
   }
 

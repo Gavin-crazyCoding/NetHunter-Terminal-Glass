@@ -186,4 +186,43 @@ object ChrootManager {
     su(cmd)
     return !isMounted() to if (!isMounted()) "已卸载 Kali chroot" else "卸载失败"
   }
+
+  // ==================== 环境探针喵 ====================
+
+  /**
+   * 探测当前 shell 的 PATH 和 HOME 喵。
+   *
+   * 用来判断「终端到底在 Android shell 还是 Kali shell 里」——
+   * 这是主人报的 `claude` 报 `/root` 不存在的根因所在喵。
+   */
+  fun shellEnvProbe(): Pair<String, String> {
+    val out = su("echo __PATH__=\$PATH; echo __HOME__=\$HOME")
+    val path = out.firstOrNull { it.startsWith("__PATH__=") }
+      ?.removePrefix("__PATH__=").orEmpty()
+    val home = out.firstOrNull { it.startsWith("__HOME__=") }
+      ?.removePrefix("__HOME__=").orEmpty()
+    return path to home
+  }
+
+  /**
+   * 在 chroot 里探测某个命令是否存在喵。
+   * 用来确认 Kali 侧的 node / claude / python3 是不是齐的喵。
+   */
+  fun probeKaliBinary(chroot: String = CHROOT, bin: String): String {
+    val out = su(
+      "chroot $chroot /bin/sh -c 'command -v $bin 2>/dev/null || echo __NOTFOUND__' 2>/dev/null"
+    )
+    val line = out.firstOrNull { it.isNotBlank() }.orEmpty()
+    return if (line.isBlank() || line.contains("__NOTFOUND__")) "未找到" else line.trim()
+  }
+
+  /**
+   * 检查 chroot 内某个路径是否可访问（用 chroot 内的 shell 测，不用 Android 的）喵。
+   */
+  fun probeChrootPath(chroot: String = CHROOT, path: String): Boolean {
+    val out = su(
+      "chroot $chroot /bin/sh -c 'cd $path 2>/dev/null && echo __OK__' 2>/dev/null"
+    )
+    return out.any { it.contains("__OK__") }
+  }
 }

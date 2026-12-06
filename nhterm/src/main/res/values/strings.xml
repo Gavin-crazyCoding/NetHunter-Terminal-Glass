@@ -729,4 +729,8 @@
   <string name="dolphy_chat_input">消息</string>
   <string name="dolphy_chat_send">发送</string>
   <string name="dolphy_chat_empty">还没有消息，说点什么喵</string>
+
+  <string name="nh_btn_kali_term">切换到 Kali 终端</string>
+  <string name="nh_btn_kali_check">自检终端环境</string>
+  <string name="kali_term_switched">已切换到 Kali 环境，新建会话生效喵</string>
 </resources>
