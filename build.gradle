@@ -1,0 +1,62 @@
+// Top-level build file where you can add configuration options common to all sub-projects/modules.
+
+buildscript {
+  ext.kotlin_version = '2.0.10'
+  ext.android = [
+    KOTLIN_VERSION     : '2.0.10',
+    MIN_SDK_VERSION    : 21,
+    // 35 的 android.jar 里 resources.arsc 用了更新的条目对齐格式，
+    // Debian 打包的 aapt2 2.19（arm64 原生、可在设备上直接跑）读不了；
+    // 34 的格式它认得，而本项目没有任何 API 35 专属调用，所以编到 34。
+    COMPILE_SDK_VERSION: 34,
+    TARGET_SDK_VERSION : 28,
+    JUNIT_VERSION      : "4.12"
+  ]
+
+  ext {
+    //noinspection HighAppVersionCode
+    //version=YYYYMMVVRR (Either "VV" for stable version OR "RR" for pre-release candidate (e.g. 0001 for rc1))
+    versionCode=2026010400   // 2026-01(Jan).04
+    versionName="2025.4"
+  }
+
+  ext.deps = [
+    "annotations"         : "androidx.annotation:annotation:1.0.0",
+    "appcompat-v7"        : "androidx.appcompat:appcompat:1.0.0",
+    "design"              : "com.android.support:design:${ext.android.ANDROID_SUPPORT_VERSION}",
+    "cardview-v7"         : "com.android.support:cardview-v7:${ext.android.ANDROID_SUPPORT_VERSION}",
+    "kotlin-stdlib"       : "org.jetbrains.kotlin:kotlin-stdlib:${ext.android.KOTLIN_VERSION}",
+    "kotlin-gradle-plugin": "org.jetbrains.kotlin:kotlin-gradle-plugin:${ext.android.KOTLIN_VERSION}",
+    "junit"               : "junit:junit:${ext.android.JUNIT_VERSION}"
+  ]
+
+  repositories {
+    maven { url 'https://plugins.gradle.org/m2/' }
+    maven { url 'https://jitpack.io' }
+    maven { url 'https://dl.google.com/dl/android/maven2/' }
+    mavenCentral()
+    google()
+  }
+
+  dependencies {
+    classpath 'com.android.tools.build:gradle:8.9.2'
+    classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlin_version"
+    classpath rootProject.ext.deps["kotlin-gradle-plugin"]
+
+    // NOTE: Do not place your application dependencies here; they belong
+    // in the individual module build.gradle files
+  }
+}
+
+allprojects {
+  repositories {
+    maven { url 'https://dl.google.com/dl/android/maven2/' }
+    mavenCentral()
+    maven { url "https://jitpack.io" }
+    google()
+  }
+}
+
+tasks.register('clean', Delete) {
+  delete rootProject.buildDir
+}

@@ -1,0 +1,334 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+          xmlns:tools="http://schemas.android.com/tools">
+
+  <uses-feature
+    android:name="android.hardware.touchscreen"
+    android:required="false"/>
+  <uses-feature
+    android:name="android.software.leanback"
+    android:required="false"/>
+
+  <uses-permission android:name="android.permission.VIBRATE" />
+  <uses-permission android:name="android.permission.INTERNET" />
+  <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+    tools:ignore="ScopedStorage" />
+  <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+  <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+    tools:ignore="ScopedStorage" />
+  <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+  <uses-permission android:name="android.permission.WAKE_LOCK" />
+  <uses-permission android:name="android.permission.READ_LOGS"
+    tools:ignore="ProtectedPermissions" />
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+
+  <application
+    android:name=".App"
+    android:allowBackup="true"
+    android:fullBackupContent="@xml/backup_config"
+    android:banner="@drawable/banner"
+    android:icon="@mipmap/ic_launcher"
+    android:label="@string/app_name"
+    android:usesCleartextTraffic="true"
+    android:resizeableActivity="true"
+    android:hardwareAccelerated="true"
+    android:largeHeap="true"
+    android:roundIcon="@mipmap/ic_launcher_round"
+    android:theme="@style/AppTheme">
+    <activity
+      android:name=".ui.term.NeoTermActivity"
+      android:configChanges="orientation|keyboardHidden|screenSize"
+      android:launchMode="singleTask"
+      android:theme="@style/AppTheme.NoActionBar"
+      android:windowSoftInputMode="adjustResize|stateHidden"
+      android:exported="true">
+      
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
+      </intent-filter>
+
+      <meta-data
+        android:name="android.app.shortcuts"
+        android:resource="@xml/app_shortcuts"/>
+    </activity>
+
+    <activity-alias
+      android:name=".NeoLotMainActivity"
+      android:exported="true"
+      android:targetActivity=".ui.term.NeoTermActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+
+        <category android:name="android.intent.category.IOT_LAUNCHER"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+      </intent-filter>
+    </activity-alias>
+
+    <activity
+      android:name=".ui.term.NeoTermRemoteInterface"
+      android:configChanges="orientation|keyboardHidden"
+      android:exported="true"
+      android:theme="@style/AppTheme"
+      android:windowSoftInputMode="adjustResize|stateHidden">
+      <intent-filter>
+        <category android:name="android.intent.category.DEFAULT"/>
+      </intent-filter>
+    </activity>
+
+    <activity-alias
+      android:name=".ui.term.TermHere"
+      android:exported="true"
+      android:label="@string/term_here"
+      android:targetActivity=".ui.term.NeoTermRemoteInterface">
+      <intent-filter>
+        <action android:name="android.intent.action.SEND"/>
+        <action android:name="android.intent.action.MAIN"/>
+
+        <data android:mimeType="*/*"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+      </intent-filter>
+    </activity-alias>
+
+    <activity-alias
+      android:name=".ui.term.UserScript"
+      android:exported="true"
+      android:label="@string/user_script"
+      android:targetActivity=".ui.term.NeoTermRemoteInterface">
+      <intent-filter>
+        <action android:name="android.intent.action.SEND"/>
+        <action android:name="android.intent.action.SEND_MULTIPLE"/>
+        <action android:name="android.intent.action.MAIN"/>
+
+        <data android:mimeType="*/*"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+      </intent-filter>
+      <intent-filter>
+        <data android:scheme="file"/>
+
+        <action android:name="android.intent.action.VIEW"/>
+        <action android:name="android.intent.action.MAIN"/>
+
+        <data android:mimeType="*/*"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW"/>
+
+        <category android:name="android.intent.category.BROWSABLE"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+
+        <data android:scheme="http"/>
+        <data android:scheme="https"/>
+        <data android:scheme="ftp"/>
+        <data android:mimeType="application/*"/>
+        <data android:mimeType="audio/*"/>
+        <data android:mimeType="video/*"/>
+      </intent-filter>
+    </activity-alias>
+
+    <activity
+      android:name=".ui.other.AboutActivity"
+      android:exported="false"
+      android:label="@string/about"
+      android:theme="@style/AppTheme.NoActionBar"/>
+    <activity
+      android:name=".ui.other.CrashActivity"
+      android:exported="false"
+      android:label="@string/error"
+      android:theme="@style/AppTheme.NoActionBar"/>
+    <activity
+      android:name=".ui.other.SetupActivity"
+      android:configChanges="keyboardHidden|orientation|screenSize"
+      android:exported="true"
+      android:theme="@style/AppTheme.NoActionBar"/>
+    <activity
+      android:name=".ui.other.BonusActivity"
+      android:configChanges="orientation|keyboardHidden"
+      android:exported="false"
+      android:theme="@style/AppTheme.NoActionBar"/>
+    <activity
+      android:name=".ui.pm.PackageManagerActivity"
+      android:exported="false"
+      android:label="@string/package_settings"
+      android:theme="@style/AppTheme.NoActionBar"/>
+    <activity
+      android:name=".ui.customize.CustomizeActivity"
+      android:exported="false"
+      android:label="@string/customization_settings"
+      android:theme="@style/AppTheme.NoActionBar"/>
+    <activity
+      android:name=".ui.customize.ColorSchemeActivity"
+      android:exported="false"
+      android:label="@string/pref_customization_color_scheme"
+      android:theme="@style/AppTheme.NoActionBar"/>
+    <activity
+      android:name=".ui.settings.SettingActivity"
+      android:exported="false"
+      android:theme="@style/AppTheme"/>
+    <activity
+      android:name=".ui.settings.GeneralSettingsActivity"
+      android:exported="false"
+      android:theme="@style/AppTheme"/>
+    <activity
+      android:name=".ui.settings.UISettingsActivity"
+      android:exported="false"
+      android:theme="@style/AppTheme"/>
+
+    <activity
+      android:name=".ui.settings.AppearanceSettingsActivity"
+      android:exported="false"
+      android:theme="@style/AppTheme"/>
+
+    <activity
+      android:name=".ui.editor.ChrootBrowserActivity"
+      android:exported="false"
+      android:theme="@style/AppTheme.NoActionBar"/>
+
+    <activity
+      android:name=".ui.editor.EditorActivity"
+      android:exported="false"
+      android:configChanges="orientation|keyboardHidden|screenSize"
+      android:windowSoftInputMode="adjustResize"
+      android:theme="@style/AppTheme.NoActionBar"/>
+
+    <service
+      android:name=".services.NeoTermService"
+      android:enabled="true"/>
+
+    <meta-data
+      android:name="com.sec.android.support.multiwindow"
+      android:value="true"/>
+
+    <meta-data
+      android:name="com.lge.support.SPLIT_WINDOW"
+      android:value="true"/>
+
+    <!-- ===== NetHunter 图形化功能中心喵 ===== -->
+    <activity
+      android:name=".ui.nh.NhCenterActivity"
+      android:exported="false"
+      android:label="@string/nh_center_title"/>
+    <activity
+      android:name=".ui.nh.NhChrootActivity"
+      android:exported="false"
+      android:label="@string/nh_chroot_title"/>
+    <activity
+      android:name=".ui.nh.NhServicesActivity"
+      android:exported="false"
+      android:label="@string/nh_kali_services"/>
+    <activity
+      android:name=".ui.nh.NhCommandsActivity"
+      android:exported="false"
+      android:label="@string/nh_custom_commands"/>
+    <activity
+      android:name=".ui.nh.NhToolActivity"
+      android:exported="false"
+      android:configChanges="orientation|keyboardHidden|screenSize"/>
+
+    <!-- ===== Dolphy 功能移植喵 ===== -->
+    <activity
+      android:name=".dolphy.DolphyCenterActivity"
+      android:exported="false"
+      android:label="@string/dolphy_center_title"/>
+    <activity
+      android:name=".dolphy.nfc.NfcToolsActivity"
+      android:exported="true"
+      android:launchMode="singleTop"
+      android:label="@string/dolphy_nfc_tools">
+      <intent-filter>
+        <action android:name="android.nfc.action.TAG_DISCOVERED"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.nfc.action.TECH_DISCOVERED"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+      </intent-filter>
+      <meta-data
+        android:name="android.nfc.action.TECH_DISCOVERED"
+        android:resource="@xml/nfc_tech_filter"/>
+    </activity>
+    <activity
+      android:name=".dolphy.nfc.NfcCardDbActivity"
+      android:exported="false"
+      android:label="@string/dolphy_card_db"/>
+
+    <activity
+      android:name=".dolphy.bt.BleScanActivity"
+      android:exported="false"
+      android:label="@string/dolphy_bt_scan"/>
+    <activity
+      android:name=".dolphy.net.NetDiagActivity"
+      android:exported="false"
+      android:label="@string/dolphy_net_diag"/>
+    <activity
+      android:name=".dolphy.wordlist.WordlistActivity"
+      android:exported="false"
+      android:label="@string/dolphy_wordlist"/>
+    <activity
+      android:name=".dolphy.net.LanScanActivity"
+      android:exported="false"
+      android:label="@string/dolphy_lan_scan"/>
+    <activity
+      android:name=".dolphy.qr.QrToolsActivity"
+      android:exported="false"
+      android:label="@string/dolphy_qr"/>
+    <activity
+      android:name=".dolphy.ir.IrRemoteActivity"
+      android:exported="false"
+      android:label="@string/dolphy_ir_remotes"/>
+    <activity
+      android:name=".dolphy.hid.HidKeyboardActivity"
+      android:exported="false"
+      android:label="@string/dolphy_hid"/>
+
+    <!-- 开机动画喵 -->
+    <activity
+      android:name=".dolphy.SplashActivity"
+      android:exported="true"
+      android:theme="@style/AppTheme.NoActionBar"
+      android:configChanges="orientation|keyboardHidden|screenSize">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.LAUNCHER"/>
+      </intent-filter>
+    </activity>
+    <activity android:name=".dolphy.bt.BleSpamActivity" android:exported="false" android:label="@string/dolphy_ble_spam"/>
+    <activity android:name=".dolphy.bt.BtJammerActivity" android:exported="false" android:label="@string/dolphy_bt_jammer"/>
+    <activity android:name=".dolphy.ir.IrStormActivity" android:exported="false" android:label="@string/dolphy_ir_storm"/>
+    <activity android:name=".dolphy.net.CamScanActivity" android:exported="false" android:label="@string/dolphy_cam_scan"/>
+    <activity android:name=".dolphy.bt.OuiLookupActivity" android:exported="false" android:label="@string/dolphy_ble_tools"/>
+    <activity android:name=".dolphy.bt.AudioScanActivity" android:exported="false" android:label="@string/dolphy_audio_scan"/>
+    <activity android:name=".dolphy.net.TvCastActivity" android:exported="false" android:label="@string/dolphy_tv_cast"/>
+    <activity android:name=".dolphy.plugin.PluginHubActivity" android:exported="false" android:label="@string/dolphy_plugin_hub"/>
+    <activity android:name=".dolphy.plugin.PluginSecurityActivity" android:exported="false" android:label="@string/dolphy_plugin_security"/>
+    <activity android:name=".dolphy.tools.BadUsbActivity" android:exported="false" android:label="@string/dolphy_badusb_lib"/>
+    <activity android:name=".dolphy.tools.SysInfoActivity" android:exported="false" android:label="@string/dolphy_sysinfo"/>
+    <activity android:name=".dolphy.tools.QrSpoofActivity" android:exported="false" android:label="@string/dolphy_qr_spoof"/>
+    <activity android:name=".dolphy.bt.SpamControlActivity" android:exported="false" android:label="@string/dolphy_spam_control_title"/>
+    <activity android:name=".dolphy.net.BruteForceActivity" android:exported="false" android:label="@string/dolphy_brute_title"/>
+    <activity android:name=".dolphy.net.NrfScanActivity" android:exported="false" android:label="@string/dolphy_nrf_scan"/>
+    <activity android:name=".dolphy.net.RouterToolsActivity" android:exported="false" android:label="@string/dolphy_router_tools"/>
+    <activity android:name=".dolphy.net.WifiPrintActivity" android:exported="false" android:label="@string/dolphy_wifi_print"/>
+    <activity android:name=".dolphy.nfc.NfcWriteActivity" android:exported="false" android:label="@string/dolphy_nfc_write"/>
+    <activity android:name=".dolphy.bt.BtAudioStressActivity" android:exported="false" android:label="@string/dolphy_bt_audio_stress"/>
+    <activity android:name=".dolphy.ir.IrLibraryActivity" android:exported="false" android:label="@string/dolphy_ir_universal"/>
+    <activity android:name=".dolphy.ir.IrFavoritesActivity" android:exported="false" android:label="@string/dolphy_ir_favorites"/>
+    <activity android:name=".dolphy.tools.ScooterHackActivity" android:exported="false" android:label="@string/dolphy_scooter"/>
+    <activity android:name=".dolphy.ai.AiModuleActivity" android:exported="false" android:label="@string/dolphy_ai_module"/>
+    <activity android:name=".dolphy.chat.DolphyChatActivity" android:exported="false" android:label="@string/dolphy_chat"/>
+  </application>
+
+
+  <uses-permission android:name="android.permission.BLUETOOTH_SCAN"/>
+  <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+  <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
+  <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30"/>
+  <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+  <uses-permission android:name="android.permission.NFC"/>
+  <uses-feature android:name="android.hardware.nfc" android:required="false"/>
+  <uses-permission android:name="android.permission.TRANSMIT_IR"/>
+  <uses-feature android:name="android.hardware.consumerir" android:required="false"/>
+  <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE"/>
+</manifest>

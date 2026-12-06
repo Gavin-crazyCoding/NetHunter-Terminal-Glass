@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  玻璃对话框背景喵（iOS 27 风格，深色玻璃）。
+
+  之前用 #2EFFFFFF（白色半透明），压在浅色背景上就是"惨白一片、白字看不见"喵。
+  改成深色玻璃：既保证白色文字可读，又能透出下层的模糊内容喵。
+-->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+
+  <!-- 深色玻璃体：足够压住浅背景，白字可读喵 -->
+  <item>
+    <shape android:shape="rectangle">
+      <corners android:radius="26dp"/>
+      <gradient
+        android:angle="270"
+        android:startColor="#D9161D28"
+        android:endColor="#E60E131B"
+        android:type="linear"/>
+    </shape>
+  </item>
+
+  <!-- 顶部柔和受光喵 -->
+  <item
+    android:gravity="top"
+    android:height="24dp">
+    <shape android:shape="rectangle">
+      <corners
+        android:topLeftRadius="26dp"
+        android:topRightRadius="26dp"/>
+      <gradient
+        android:angle="270"
+        android:startColor="#33FFFFFF"
+        android:centerColor="#0DFFFFFF"
+        android:endColor="#00FFFFFF"
+        android:type="linear"/>
+    </shape>
+  </item>
+
+  <!-- 细亮边喵 -->
+  <item>
+    <shape android:shape="rectangle">
+      <corners android:radius="26dp"/>
+      <stroke android:width="0.8dp" android:color="#59FFFFFF"/>
+      <solid android:color="#00000000"/>
+    </shape>
+  </item>
+
+</layer-list>

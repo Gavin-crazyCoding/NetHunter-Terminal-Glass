@@ -1,0 +1,11 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  android:width="24dp"
+  android:height="24dp"
+  android:viewportWidth="24"
+  android:viewportHeight="24"
+  android:tint="@color/glass_on_surface">
+  <!-- 工具箱图标喵：和原生 TabSwitcherButton 的三横线汉堡彻底区分开 -->
+  <path
+    android:fillColor="#FFFFFFFF"
+    android:pathData="M20,7h-4V5c0,-1.1 -0.9,-2 -2,-2h-4C8.9,3 8,3.9 8,5v2H4c-1.1,0 -2,0.9 -2,2v10c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V9c0,-1.1 -0.9,-2 -2,-2zM10,5h4v2h-4V5zM12,18c-1.1,0 -2,-0.9 -2,-2s0.9,-2 2,-2 2,0.9 2,2 -0.9,2 -2,2z"/>
+</vector>

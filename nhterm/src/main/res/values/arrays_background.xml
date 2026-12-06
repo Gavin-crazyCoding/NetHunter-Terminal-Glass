@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string-array name="bg_type_entries">
+    <item>无（纯黑）</item>
+    <item>纯色</item>
+    <item>图片</item>
+    <item>视频</item>
+  </string-array>
+  <string-array name="bg_type_values">
+    <item>none</item>
+    <item>color</item>
+    <item>image</item>
+    <item>video</item>
+  </string-array>
+</resources>

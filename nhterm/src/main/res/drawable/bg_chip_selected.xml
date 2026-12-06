@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  选中 chip：iOS 27 风格的"擦亮玻璃"喵。
+  不填实色，只把玻璃提亮 + 描边加粗 —— 和未选中共用同一材质喵。
+-->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+
+  <item>
+    <shape android:shape="rectangle">
+      <corners android:radius="22dp"/>
+      <gradient
+        android:angle="270"
+        android:startColor="#4DFFFFFF"
+        android:centerColor="#33FFFFFF"
+        android:endColor="#1AFFFFFF"
+        android:type="linear"/>
+    </shape>
+  </item>
+
+  <item
+    android:gravity="top"
+    android:height="12dp">
+    <shape android:shape="rectangle">
+      <corners
+        android:topLeftRadius="22dp"
+        android:topRightRadius="22dp"/>
+      <gradient
+        android:angle="270"
+        android:startColor="#8CFFFFFF"
+        android:endColor="#00FFFFFF"
+        android:type="linear"/>
+    </shape>
+  </item>
+
+  <item>
+    <shape android:shape="rectangle">
+      <corners android:radius="22dp"/>
+      <stroke android:width="1.2dp" android:color="#99FFFFFF"/>
+      <solid android:color="#00000000"/>
+    </shape>
+  </item>
+
+</layer-list>

@@ -1,0 +1,104 @@
+apply plugin: 'com.android.application'
+apply plugin: 'kotlin-android'
+
+android {
+  compileSdk rootProject.ext.android.COMPILE_SDK_VERSION
+  // 上游把 NDK 版本交给 AGP 默认值（8.9 默认 27.0.x），但 gradle.properties 与 CI 里
+  // 实际用的是 25.1.8937393。显式钉住，避免"本机能编、换台机器就报 CXX1104"。
+  ndkVersion '25.1.8937393'
+
+  defaultConfig {
+    applicationId "com.offsec.nhterm"
+    minSdkVersion rootProject.ext.android.MIN_SDK_VERSION
+    targetSdkVersion rootProject.ext.android.TARGET_SDK_VERSION
+    versionCode rootProject.ext.versionCode
+    versionName rootProject.ext.versionName
+    testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+    resourceConfigurations += ['zh-rCN', 'zh-rTW']
+    // 原生库 neoterm 改为预编译产物（见 jniLibs/ 与 docs/native-build.md）。
+    // 原因：Android SDK 自带的 cmake / NDK 里的 clang 都是 linux-x86_64 二进制，
+    // 在 arm64 设备上无法执行（Exec format error）。同一份 neoterm.cpp 已用
+    // 设备原生 clang(21) + NDK sysroot + ld.lld 交叉编出三个 ABI，
+    // 产物与 CMake 构建等价（JNI 符号逐一核对过）。
+    ndk {
+      abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64'
+    }
+    signingConfigs {
+      debug {
+        storeFile file('nethunter-debug.jks')
+        keyAlias 'nethunter'
+        storePassword 'nethunter'
+        keyPassword 'nethunter'
+      }
+    }
+    sourceSets {
+      main {
+        jniLibs.srcDirs = ['src/main/jniLibs']
+      }
+    }
+  }
+  buildTypes {
+    release {
+      debuggable false
+    }
+  }
+  compileOptions {
+    targetCompatibility 17
+    sourceCompatibility 17
+  }
+  kotlinOptions {
+    freeCompilerArgs = ["-Xallow-result-return-type"]
+    jvmTarget = "17"
+  }
+  lint {
+    abortOnError false
+    checkReleaseBuilds false
+  }
+  packaging {
+    jniLibs {
+      useLegacyPackaging true
+    }
+  }
+
+  namespace 'com.offsec.nhterm'
+}
+
+dependencies {
+  implementation fileTree(include: ['*.jar'], dir: 'libs')
+  testImplementation rootProject.ext.deps["junit"]
+  androidTestImplementation project(path: ':NeoLang')
+
+  implementation rootProject.ext.deps["kotlin-stdlib"]
+
+  implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0'
+  implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0'
+  implementation 'org.greenrobot:eventbus:3.3.1'
+  implementation 'com.simplecityapps:recyclerview-fastscroll:2.0.1'
+  implementation 'de.psdev.licensesdialog:licensesdialog:2.2.0'
+  implementation 'com.github.GrenderG:Color-O-Matic:1.1.5'
+  implementation 'com.github.topjohnwu.libsu:core:6.0.0'
+
+  implementation 'androidx.annotation:annotation:1.5.0'
+  implementation 'androidx.core:core-ktx:1.9.0'
+  implementation 'androidx.cardview:cardview:1.0.0'
+  implementation 'androidx.appcompat:appcompat:1.6.1'
+  implementation 'androidx.appcompat:appcompat-resources:1.6.1'
+  implementation 'com.google.android.material:material:1.6.1'
+  implementation 'androidx.preference:preference-ktx:1.2.1'
+  // Phase 1 没有用到 Compose：上游这一行是残留依赖，去掉可省 ~40MB 下载与 dex 时间。
+  // Phase 2 接 Glasmio 时会重新引入（compose-bom + glasmio-glass）。
+
+  // 工具侧滑面板（Phase 1）
+  implementation 'androidx.recyclerview:recyclerview:1.2.1'
+  implementation 'androidx.drawerlayout:drawerlayout:1.1.1'
+
+  implementation project(':chrome-tabs')
+  implementation project(':NeoLang')
+  implementation project(':NeoTermBridge')
+  implementation project(':Xorg')
+}
+
+java {
+  sourceCompatibility = JavaVersion.VERSION_17
+  targetCompatibility = JavaVersion.VERSION_17
+}

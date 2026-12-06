@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 分类 chip：横向滚动的胶囊，选中态由代码切换背景 -->
+<TextView
+  xmlns:android="http://schemas.android.com/apk/res/android"
+  android:id="@+id/category_chip"
+  android:layout_width="wrap_content"
+  android:layout_height="34dp"
+  android:layout_marginEnd="8dp"
+  android:background="@drawable/bg_chip_unselected"
+  android:gravity="center"
+  android:maxLines="1"
+  android:paddingStart="14dp"
+  android:paddingEnd="14dp"
+  android:textColor="@color/glass_on_surface_muted"
+  android:textSize="12sp"/>

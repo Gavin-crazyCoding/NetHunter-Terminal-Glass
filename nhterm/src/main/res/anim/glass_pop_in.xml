@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  果冻弹出动画喵。
+  从 0.86 倍放大到 1.0，先过冲再回弹，模拟"一块果冻被按在屏幕上前弹出来"喵。
+-->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+  android:shareInterpolator="false">
+
+  <scale
+    android:duration="260"
+    android:fromXScale="0.86"
+    android:fromYScale="0.86"
+    android:interpolator="@android:interpolator/overshoot"
+    android:pivotX="50%"
+    android:pivotY="50%"
+    android:toXScale="1.0"
+    android:toYScale="1.0"/>
+
+  <alpha
+    android:duration="200"
+    android:fromAlpha="0.0"
+    android:interpolator="@android:interpolator/decelerate_quad"
+    android:toAlpha="1.0"/>
+
+</set>

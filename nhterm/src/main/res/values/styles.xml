@@ -1,0 +1,252 @@
+<resources>
+
+  <!-- Base application theme. -->
+  <style name="AppTheme" parent="Theme.Material3.Dark">
+    <item name="colorAccent">@color/colorAccent</item>
+    <item name="colorPrimary">@color/colorPrimary</item>
+    <item name="colorPrimaryDark">@color/colorPrimaryDark</item>
+    <item name="checkboxStyle">@style/checkbox_theme</item>
+    <item name="windowActionModeOverlay">true</item>
+
+    <item name="android:actionBarStyle">@style/AppTheme.ActionBar</item>
+    <item name="actionBarStyle">@style/AppTheme.ActionBar</item>
+
+    <item name="android:dialogPreferenceStyle">@style/DialogStyleCompat</item>
+  </style>
+
+  <style name="AppTheme.NoActionBar" parent="@style/AppTheme">
+    <item name="windowActionBar">false</item>
+    <item name="windowNoTitle">true</item>
+  </style>
+
+  <style name="AppTheme.ActionBar" parent="@style/Widget.Material3.ActionBar.Solid">
+    <item name="windowNoTitle">false</item>
+    <item name="windowActionBar">true</item>
+    <item name="android:height">55dp</item>
+    <item name="height">55dp</item>
+    <item name="titleTextStyle">@style/AppTheme.ActionBar.TitleText</item>
+    <item name="android:titleTextStyle">@style/AppTheme.ActionBar.TitleText</item>
+  </style>
+
+  <style name="checkbox_theme" parent="@style/Widget.Material3.CompoundButton.CheckBox">
+    <item name="buttonTint">#7FA8BC</item>
+  </style>
+
+
+  <style name="AppTheme.ActionBar.TitleText" parent="@style/AppTheme">
+    <item name="android:textSize">16sp</item>
+  </style>
+
+  <style name="AppTheme.PopupOverlay" parent="@style/Theme.Material3.Dark"/>
+
+  <style name="rtl_RecyclerTabLayout">
+    <item name="rtl_tabMinWidth">72dp</item>
+    <item name="rtl_tabMaxWidth">264dp</item>
+    <item name="rtl_tabIndicatorColor">?attr/colorAccent</item>
+    <item name="rtl_tabIndicatorHeight">2dp</item>
+    <item name="rtl_tabPaddingStart">12dp</item>
+    <item name="rtl_tabPaddingEnd">12dp</item>
+    <item name="rtl_tabBackground">?attr/selectableItemBackground</item>
+    <item name="rtl_tabTextAppearance">@style/rtl_RecyclerTabLayout.Tab</item>
+    <item name="rtl_tabSelectedTextColor">?android:textColorPrimary</item>
+  </style>
+
+  <style name="rtl_RecyclerTabLayout.Tab">
+    <item name="android:textSize">14sp</item>
+    <item name="android:textColor">?android:textColorSecondary</item>
+    <item name="textAllCaps">true</item>
+  </style>
+
+  <style name="app_toolbar" parent="@style/ThemeOverlay.AppCompat.Dark">
+    <item name="android:textStyle">normal</item>
+  </style>
+
+  <!--
+    对话框样式喵：默认就是一块"果冻玻璃"。
+
+    materialAlertDialogTheme / background 都指向 bg_glass_dialog，
+    所以全 App 23 处 MaterialAlertDialogBuilder(R.style.DialogStyle) 一次性统一，
+    每块都是独立的一整块玻璃，带厚度高光和暗角喵。
+    经典模式下由 GlassStyle.applyDialog 在运行时换回不透明底喵。
+  -->
+  <style name="DialogStyle" parent="@style/MaterialAlertDialog.Material3">
+    <item name="colorPrimary">#9FC4D8</item>
+    <item name="colorPrimaryDark">#B8D4E2</item>
+    <item name="colorAccent">#9FC4D8</item>
+    <item name="android:textColor">@color/textColor</item>
+    <item name="android:textColorSecondary">@color/textColor</item>
+    <item name="android:textColorLink">#8FBCCC</item>
+
+    <!--
+      关键喵：只让 windowBackground 画玻璃。
+
+      之前 background / android:background 也指向同一个 drawable，
+      结果标题栏、正文区、按钮栏各自又铺了一层 —— 三层白玻璃叠在一起，
+      就成了主人截图里那种"惨白一片、字都看不清"的样子喵。
+
+      windowBackground 是窗口唯一的那层底，其余区域应保持透明喵。
+    -->
+    <item name="android:windowBackground">@drawable/bg_glass_dialog</item>
+    <item name="colorBackgroundFloating">@android:color/transparent</item>
+    <item name="android:colorBackgroundFloating">@android:color/transparent</item>
+    <item name="android:windowIsTranslucent">true</item>
+
+    <!-- 果冻弹出动画喵 -->
+    <item name="android:windowEnterAnimation">@anim/glass_pop_in</item>
+    <item name="android:windowExitAnimation">@anim/glass_pop_out</item>
+
+    <item name="buttonBarPositiveButtonStyle">@style/Alert.Button.Positive</item>
+    <item name="android:buttonBarPositiveButtonStyle">@style/Alert.Button.Positive</item>
+    <item name="buttonBarNegativeButtonStyle">@style/Alert.Button.Neutral</item>
+    <item name="android:buttonBarNegativeButtonStyle">@style/Alert.Button.Neutral</item>
+    <item name="buttonBarNeutralButtonStyle">@style/Alert.Button.Neutral</item>
+    <item name="android:buttonBarNeutralButtonStyle">@style/Alert.Button.Neutral</item>
+  </style>
+
+  <style name="DialogStyleCompat" parent="@style/ThemeOverlay.Material3.MaterialAlertDialog">
+    <item name="android:windowBackground">@drawable/bg_glass_dialog</item>
+    <item name="android:windowEnterAnimation">@anim/glass_pop_in</item>
+    <item name="android:windowExitAnimation">@anim/glass_pop_out</item>
+
+    <item name="colorPrimary">#8FA8B4</item>
+    <item name="android:textColor">@color/textColor</item>
+    <item name="android:textColorSecondary">@color/textColor</item>
+    <item name="android:textColorLink">#8FBCCC</item>
+
+    <item name="buttonBarPositiveButtonStyle">@style/Alert.Button.Positive</item>
+    <item name="buttonBarNegativeButtonStyle">@style/Alert.Button.Neutral</item>
+    <item name="buttonBarNeutralButtonStyle">@style/Alert.Button.Neutral</item>
+  </style>
+
+  <style name="Alert.Button.Positive" parent="@style/Widget.Material3.Button.TextButton">
+    <item name="backgroundTint">@color/colorPrimary</item>
+    <item name="colorPrimary">#9FC4D8</item>
+    <item name="colorPrimaryDark">#B8D4E2</item>
+    <item name="colorAccent">#9FC4D8</item>
+    <item name="android:textColor">@color/textColor</item>
+    <item name="android:textColorSecondary">@color/textColor</item>
+    <item name="android:textColorLink">#8FBCCC</item>
+    <item name="android:textSize">14sp</item>
+    <item name="android:textAllCaps">false</item>
+    <item name="android:layout_marginStart">10dp</item>
+    <item name="android:textColorPrimary">@color/textColor</item>
+  </style>
+
+  <style name="Alert.Button.Negative" parent="@style/Widget.Material3.Button.TextButton">
+    <item name="backgroundTint">@color/colorPrimary</item>
+    <item name="colorPrimary">#9FC4D8</item>
+    <item name="colorPrimaryDark">#B8D4E2</item>
+    <item name="colorAccent">#9FC4D8</item>
+    <item name="android:textColor">@color/textColor</item>
+    <item name="android:textColorSecondary">@color/textColor</item>
+    <item name="android:textColorLink">#8FBCCC</item>
+    <item name="android:textSize">14sp</item>
+    <item name="android:textAllCaps">false</item>
+    <item name="android:layout_marginStart">10dp</item>
+    <item name="android:textColorPrimary">@color/textColor</item>
+  </style>
+
+  <style name="Alert.Button.Neutral" parent="@style/Widget.Material3.Button.TextButton">
+    <item name="backgroundTint">@color/colorPrimary</item>
+    <item name="colorPrimary">#9FC4D8</item>
+    <item name="colorPrimaryDark">#B8D4E2</item>
+    <item name="colorAccent">#9FC4D8</item>
+    <item name="android:textColor">@color/textColor</item>
+    <item name="android:textColorSecondary">@color/textColor</item>
+    <item name="android:textColorLink">#8FBCCC</item>
+    <item name="android:textSize">14sp</item>
+    <item name="android:textAllCaps">false</item>
+    <item name="android:layout_marginStart">10dp</item>
+    <item name="android:textColorPrimary">@color/textColor</item>
+  </style>
+
+
+  <!-- ============ 液态玻璃主题喵 ============
+
+       用在设置页 / 关于页 / 偏好页这些"非终端"界面上，
+       让它们和侧边栏、对话框保持同一套玻璃语言。
+
+       关键点：
+         1) 窗口背景透明（windowBackground=透明），真正的玻璃由
+            GlassWindowBackdrop 在内容背后画一层"模糊 + 果冻质感"；
+         2) 标题栏、列表分隔线都改成半透明，能透出下层；
+         3) 关闭 actionMode 的默认不透明遮罩。 -->
+  <style name="AppTheme.Glass" parent="@style/AppTheme">
+    <!-- 中性青灰 accent，避免 Material 默认蓝跳出来喵 -->
+    <item name="colorAccent">@color/glass_accent_neutral</item>
+    <item name="android:colorAccent">@color/glass_accent_neutral</item>
+    <item name="colorControlActivated">@color/glass_accent_neutral</item>
+    <item name="android:colorControlActivated">@color/glass_accent_neutral</item>
+    <item name="colorSecondary">@color/glass_accent_neutral</item>
+    <!-- 开关配色：中性青灰轨道 + 亮白滑块，不要 Material 默认蓝喵 -->
+    <item name="switchStyle">@style/GlassSwitch</item>
+    <item name="android:switchStyle">@style/GlassSwitch</item>
+
+    <!-- 静态玻璃底：在主题里画一次，代码不再反复设置 → 不会有重影喵 -->
+    <item name="android:windowBackground">@drawable/bg_window_glass</item>
+    <item name="android:colorBackground">@android:color/transparent</item>
+    <!--
+      关键喵：真正的"浮在下层之上"。
+
+      windowIsTranslucent + windowBackground 透明，让 Activity 不铺任何底，
+      下层（终端/上一个页面）直接透上来；
+      再由代码调 setBackgroundBlurRadius() 让系统实时模糊它 ——
+      这才是 iOS 27 那种"玻璃盖在内容上"的观感喵。
+    -->
+    <item name="android:windowIsTranslucent">true</item>
+    <item name="android:windowDisablePreview">true</item>
+    <item name="android:windowContentOverlay">@null</item>
+    <item name="android:windowNoTitle">false</item>
+    <item name="android:statusBarColor">@color/glass_status_bar</item>
+    <item name="android:navigationBarColor">@color/glass_nav_bar</item>
+    <item name="android:actionBarStyle">@style/AppTheme.Glass.ActionBar</item>
+    <item name="actionBarStyle">@style/AppTheme.Glass.ActionBar</item>
+  </style>
+
+  <style name="AppTheme.Glass.ActionBar" parent="@style/AppTheme.ActionBar">
+    <item name="android:background">@color/glass_toolbar_background</item>
+    <item name="background">@color/glass_toolbar_background</item>
+    <item name="android:height">55dp</item>
+    <item name="height">55dp</item>
+  </style>
+
+  <!-- 玻璃对话框：圆角 + 半透明 + 果冻描边喵 -->
+  <style name="DialogStyle.Glass" parent="@style/DialogStyle">
+    <item name="background">@drawable/bg_glass_dialog</item>
+    <item name="android:background">@drawable/bg_glass_dialog</item>
+    <item name="android:windowBackground">@drawable/bg_glass_dialog</item>
+    <item name="android:windowIsTranslucent">true</item>
+    <item name="android:windowMinWidthMajor">86%</item>
+    <item name="android:windowMinWidthMinor">86%</item>
+  </style>
+
+  <!-- 给用 AppCompatActivity + 自己维护标题栏的页面喵（如 AppearanceSettingsActivity） -->
+  <style name="AppTheme.Glass.NoActionBar" parent="@style/AppTheme.Glass">
+    <item name="android:windowNoTitle">true</item>
+    <item name="windowNoTitle">true</item>
+    <item name="windowActionBar">false</item>
+    <item name="android:windowActionBar">false</item>
+  </style>
+
+  <!-- 玻璃开关：中性色调，避免默认蓝喵 -->
+  <style name="GlassSwitch" parent="@style/Widget.AppCompat.CompoundButton.Switch">
+    <item name="thumbTint">@color/glass_switch_state_thumb</item>
+    <item name="trackTint">@color/glass_switch_state_track</item>
+  </style>
+
+  <style name="GlassSwitchPreference" parent="@style/Preference.SwitchPreferenceCompat">
+    <item name="widgetLayout">@layout/preference_widget_glass_switch</item>
+  </style>
+
+  <!-- ===== 玻璃弹出菜单主题喵 =====
+       系统 overflow 的窗口背景由 framework 绘制，我们只能用 theme 影响它：
+       把 popupBackground 指到自己的玻璃 drawable，
+       菜单就会透出下层、带上圆角和描边喵。 -->
+
+  <!-- 工具栏 overlay：让系统 overflow 菜单用深色玻璃感背景喵
+       （系统菜单窗口不支持透明，只能用不透明深色 + 描边模拟） -->
+  <style name="app_toolbar.glassmenu" parent="@style/app_toolbar">
+    <item name="android:popupBackground">@drawable/bg_menu_dark</item>
+  </style>
+
+</resources>

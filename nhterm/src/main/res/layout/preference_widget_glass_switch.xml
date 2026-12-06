@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 玻璃风格开关按钮喵 -->
+<androidx.appcompat.widget.SwitchCompat
+  xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:app="http://schemas.android.com/apk/res-auto"
+  android:id="@android:id/checkbox"
+  android:layout_width="wrap_content"
+  android:layout_height="wrap_content"
+  android:background="@null"
+  android:clickable="false"
+  android:focusable="false"
+  app:thumbTint="@color/glass_switch_state_thumb"
+  app:trackTint="@color/glass_switch_state_track"/>

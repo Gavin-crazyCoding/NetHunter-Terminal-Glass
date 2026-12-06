@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  面板头部背板喵（iOS 27 风格）。
+  比列表卡片实一点：标题必须可读，但仍保持玻璃质感 —— 
+  用不透明深色打底 + 顶部受光 + 细亮边。
+-->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+
+  <!-- 深色玻璃体：足够压住下层文字喵 -->
+  <item>
+    <shape android:shape="rectangle">
+      <gradient
+        android:angle="270"
+        android:startColor="#F2131822"
+        android:endColor="#E60C1119"
+        android:type="linear"/>
+    </shape>
+  </item>
+
+  <!-- 底部渐隐，和下方列表自然衔接喵 -->
+  <item
+    android:gravity="bottom"
+    android:height="28dp">
+    <shape android:shape="rectangle">
+      <gradient
+        android:angle="90"
+        android:startColor="#B30C1119"
+        android:endColor="#000C1119"
+        android:type="linear"/>
+    </shape>
+  </item>
+
+</layer-list>

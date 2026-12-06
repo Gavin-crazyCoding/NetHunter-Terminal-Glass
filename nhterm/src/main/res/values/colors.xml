@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <color name="colorPrimary">#111111</color>
+  <color name="colorPrimaryDark">#0B1E4E</color>
+  <color name="colorAccent">#365EC5</color>
+  <color name="terminal_background">#ff14181c</color>
+  <color name="textColor">#fefefe</color>
+  <color name="textColorSecondary">#ced7db</color>
+
+  <color name="popup_background">#AE000000</color>
+  <color name="popup_split_background">#efefef</color>
+  <color name="list_download_item_color_dark">#363636</color>
+
+  <color name="tab_switcher_background_color">#202124</color>
+  <color name="tab_background_color">#131415</color>
+  <color name="tab_title_text_color">#A8D8D8D8</color>
+
+  <color name="button_color">#A88B9FBA</color>
+
+  <!-- ================= 工具面板 / 液态玻璃调色板 =================
+       这些色值在 Phase 1 是"半透明纯色"，Phase 2 换玻璃时同一批 token
+       会喂给 Glasmio 的材质参数，所以不要在这里写死具体控件的色。 -->
+  <!-- 面板底色透明：真正的背景由 GlassBackdrop 抓取+模糊后动态设置喵 -->
+  <color name="tool_panel_background">#00000000</color>
+  <!-- 经典 NetHunter 模式的面板底：不透明深色喵 -->
+  <color name="tool_panel_background_classic">#FF14181C</color>
+  <!-- 卡片半透明：让底下模糊的终端背景透出来，形成层次感喵 -->
+  <color name="tool_card_background">#18FFFFFF</color>
+  <color name="tool_card_stroke">#24FFFFFF</color>
+
+  <!-- glass_* 是材质 token：Phase 2 由 GlassTheme 覆写，Phase 1 作为降级值 -->
+  <color name="glass_surface">#1EFFFFFF</color>
+  <color name="glass_on_surface">#FFF2F5FA</color>
+  <color name="glass_on_surface_muted">#A6E3E9F2</color>
+  <color name="glass_accent">#FF9FC4D8</color>
+  <!-- 玻璃模式下的 toolbar：半透明，能透出终端喵 -->
+  <color name="glass_toolbar_background">#99141820</color>
+
+  <!-- 玻璃主题的系统栏色喵 -->
+  <color name="glass_status_bar">#CC0E141C</color>
+  <color name="glass_nav_bar">#CC0A0E16</color>
+
+  <!-- ===== 玻璃主题的强调色：中性青灰，不用 Material 默认蓝喵 ===== -->
+  <color name="glass_accent_neutral">#FF9FC4D8</color>
+  <color name="glass_switch_thumb">#FFE8F1F7</color>
+  <color name="glass_switch_track">#405A7080</color>
+</resources>

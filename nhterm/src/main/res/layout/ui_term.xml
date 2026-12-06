@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  终端页布局喵。
+
+  层级（从下到上）：
+    1) TerminalBackgroundView —— 可选的图片/视频背景（用户在外观设置里开）
+    2) TerminalView           —— 字符渲染，背景设为半透明，可透出下层背景
+    3) ExtraKeysView          —— 底部扩展键
+
+  TerminalView 的绘制逻辑一行没改，只是把 android:background 从
+  不透明黑换成了可在运行时调整 alpha 的色值喵。
+-->
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent">
+
+  <!-- 背景层：纯色/图片/视频喵 -->
+  <com.offsec.nhterm.tools.TerminalBackgroundView
+    android:id="@+id/term_background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"/>
+
+  <com.offsec.nhterm.frontend.session.view.extrakey.ExtraKeysView
+    android:id="@+id/extra_keys"
+    android:theme="@style/Theme.AppCompat"
+    style="?android:buttonBarStyle"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_alignParentBottom="true"
+    android:backgroundTint="@color/colorPrimary"
+    android:orientation="horizontal"/>
+
+  <com.offsec.nhterm.frontend.session.view.TerminalView
+    android:id="@+id/terminal_view"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:layout_above="@id/extra_keys"
+    android:background="@color/terminal_background"
+    android:fadeScrollbars="true"
+    android:focusable="true"
+    android:focusableInTouchMode="true"
+    android:scrollbars="vertical"/>
+
+</RelativeLayout>

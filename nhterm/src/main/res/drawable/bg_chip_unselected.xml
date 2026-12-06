@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  未选中 chip：iOS 27 Liquid Glass 风格喵。
+  极薄的玻璃 —— 只靠一层淡淡的白 + 一圈发亮的细边，
+  大部分是透明的，让下层透出来喵。
+-->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+
+  <!-- 极淡玻璃体喵 -->
+  <item>
+    <shape android:shape="rectangle">
+      <corners android:radius="22dp"/>
+      <gradient
+        android:angle="270"
+        android:startColor="#1FFFFFFF"
+        android:endColor="#08FFFFFF"
+        android:type="linear"/>
+    </shape>
+  </item>
+
+  <!-- 顶部薄受光喵 -->
+  <item
+    android:gravity="top"
+    android:height="10dp">
+    <shape android:shape="rectangle">
+      <corners
+        android:topLeftRadius="22dp"
+        android:topRightRadius="22dp"/>
+      <gradient
+        android:angle="270"
+        android:startColor="#2BFFFFFF"
+        android:endColor="#00FFFFFF"
+        android:type="linear"/>
+    </shape>
+  </item>
+
+  <!-- iOS 那种细亮边喵 -->
+  <item>
+    <shape android:shape="rectangle">
+      <corners android:radius="22dp"/>
+      <stroke android:width="0.8dp" android:color="#3DFFFFFF"/>
+      <solid android:color="#00000000"/>
+    </shape>
+  </item>
+
+</layer-list>

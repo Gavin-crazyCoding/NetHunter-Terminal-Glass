@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  窗口玻璃底喵（纯静态，不在代码里反复设置）。
+
+  用 XML 而不是代码画的原因：代码里每调一次 setBackgroundColor()
+  都会触发一次重绘，多次未清理的绘制叠在同一画布上 → 视觉上就是
+  "好多层文字重叠"，跑一会儿饱和成一片惨白喵。
+
+  这里是单层静态渐变 + 一层柔和高光，怎么重绘都只有一层喵。
+-->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+
+  <!-- 深色玻璃体喵 -->
+  <item>
+    <shape android:shape="rectangle">
+      <gradient
+        android:angle="270"
+        android:startColor="#F0141A24"
+        android:centerColor="#F00F141C"
+        android:endColor="#F00A0E15"
+        android:type="linear"/>
+    </shape>
+  </item>
+
+  <!-- 左上柔和高光，给一点"玻璃受光"的层次喵 -->
+  <item>
+    <shape android:shape="rectangle">
+      <gradient
+        android:angle="315"
+        android:startColor="#24A8CCE0"
+        android:endColor="#00A8CCE0"
+        android:type="linear"/>
+    </shape>
+  </item>
+
+</layer-list>

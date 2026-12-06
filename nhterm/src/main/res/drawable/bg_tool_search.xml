@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 搜索框：iOS 27 风格的通透胶囊喵 -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+  <item>
+    <shape android:shape="rectangle">
+      <corners android:radius="26dp"/>
+      <gradient
+        android:angle="270"
+        android:startColor="#38101820"
+        android:endColor="#400A0E16"
+        android:type="linear"/>
+    </shape>
+  </item>
+  <item>
+    <shape android:shape="rectangle">
+      <corners android:radius="26dp"/>
+      <gradient
+        android:angle="270"
+        android:startColor="#12FFFFFF"
+        android:endColor="#04FFFFFF"
+        android:type="linear"/>
+    </shape>
+  </item>
+  <item
+    android:gravity="top"
+    android:height="14dp">
+    <shape android:shape="rectangle">
+      <corners
+        android:topLeftRadius="26dp"
+        android:topRightRadius="26dp"/>
+      <gradient
+        android:angle="270"
+        android:startColor="#2EFFFFFF"
+        android:endColor="#00FFFFFF"
+        android:type="linear"/>
+    </shape>
+  </item>
+  <item>
+    <shape android:shape="rectangle">
+      <corners android:radius="26dp"/>
+      <stroke android:width="0.8dp" android:color="#40FFFFFF"/>
+      <solid android:color="#00000000"/>
+    </shape>
+  </item>
+</layer-list>

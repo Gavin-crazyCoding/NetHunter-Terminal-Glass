@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 工具卡片（Phase 1：Material 圆角卡片；Phase 2 换成玻璃卡片背景即可） -->
+<LinearLayout
+  xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:app="http://schemas.android.com/apk/res-auto"
+  android:id="@+id/tool_item_root"
+  android:layout_width="match_parent"
+  android:layout_height="wrap_content"
+  android:layout_marginStart="14dp"
+  android:layout_marginTop="4dp"
+  android:layout_marginEnd="14dp"
+  android:layout_marginBottom="4dp"
+  android:background="@drawable/bg_tool_card"
+  android:foreground="?attr/selectableItemBackground"
+  android:gravity="center_vertical"
+  android:orientation="horizontal"
+  android:paddingStart="14dp"
+  android:paddingTop="11dp"
+  android:paddingEnd="6dp"
+  android:paddingBottom="11dp">
+
+  <ImageView
+    android:id="@+id/tool_item_icon"
+    android:layout_width="26dp"
+    android:layout_height="26dp"
+    android:contentDescription="@null"
+    android:scaleType="fitCenter"/>
+    <!-- 去掉 app:tint：ToolBadge 自带分类色，白色 tint 会把彩色徽章染成白块喵 -->
+
+  <LinearLayout
+    android:layout_width="0dp"
+    android:layout_height="wrap_content"
+    android:layout_marginStart="12dp"
+    android:layout_weight="1"
+    android:orientation="vertical">
+
+    <TextView
+      android:id="@+id/tool_item_name"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:ellipsize="end"
+      android:maxLines="1"
+      android:textColor="@color/glass_on_surface"
+      android:textSize="14sp"
+      android:textStyle="bold"/>
+
+    <TextView
+      android:id="@+id/tool_item_desc"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="2dp"
+      android:ellipsize="end"
+      android:maxLines="1"
+      android:textColor="@color/glass_on_surface_muted"
+      android:textSize="11sp"/>
+
+    <TextView
+      android:id="@+id/tool_item_cmd"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="3dp"
+      android:ellipsize="end"
+      android:fontFamily="monospace"
+      android:maxLines="1"
+      android:textColor="@color/glass_accent"
+      android:textSize="10sp"/>
+  </LinearLayout>
+
+  <ImageButton
+    android:id="@+id/tool_item_fav"
+    android:layout_width="40dp"
+    android:layout_height="40dp"
+    android:background="?attr/selectableItemBackgroundBorderless"
+    android:contentDescription="@string/tool_favourite"
+    android:padding="10dp"
+    android:src="@drawable/ic_star_outline"
+    app:tint="@color/glass_on_surface_muted"/>
+
+</LinearLayout>
