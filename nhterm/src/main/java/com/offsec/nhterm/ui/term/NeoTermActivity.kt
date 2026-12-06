@@ -855,6 +855,38 @@ class NeoTermActivity : AppCompatActivity(), ServiceConnection, SharedPreference
     if (termService!!.sessions.isNotEmpty()) {
       val lastSession = getStoredCurrentSessionOrLast()
 
+      // 关键喵：chroot 挂载正常时，恢复的旧会话可能是「修复前创建的坏会话」——
+      // 那些会话的 shell 指向失效的 /system/bin/chroot，进程早已死掉，
+      // 恢复它们只会得到一片空白、或再次报 "Path /root does not exist" 喵。
+      // 所以这里改成重建一个全新的 Kali 会话，而不是复活旧进程喵。
+      // 关键喵：旧的会话进程早就死掉了（它们是在修复前创建的），
+      // 恢复它们只会得到一片空白、而且完全无法输入喵。
+      // 所以这里**一律重建**一个全新的 Kali 会话，不复活旧进程喵。
+      //
+      // 但要注意：App 启动时挂载可能还没完成（异步），
+      // 所以先看看能不能建起来；建不起来就等挂载好了再建喵。
+      val chrootHealthy = ChrootManager.isMounted()
+      if (chrootHealthy || ChrootManager.hasRoot()) {
+        android.util.Log.i("NhKali", "enterMain: recreating a fresh Kali session")
+        val stale = termService!!.sessions.toList()
+        for (session in stale) {
+          runCatching { session.finishIfRunning() }
+        }
+        addNewSession(null, false, createRevealAnimation())
+        // 挂载还没好的话，等一会儿再建一个喵
+        if (!chrootHealthy) {
+          Handler(Looper.getMainLooper()).postDelayed({
+            runCatching {
+              if (ChrootManager.isMounted() && termService!!.sessions.isEmpty()) {
+                ChrootManager.mount()
+                addNewSession(null, false, createRevealAnimation())
+              }
+            }
+          }, 3000)
+        }
+        return
+      }
+
       for (session in termService!!.sessions) {
         addNewSessionFromExisting(session)
       }

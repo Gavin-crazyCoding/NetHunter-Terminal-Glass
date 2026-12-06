@@ -50,10 +50,30 @@ object ChrootManager {
     prefs?.edit { putString(KEY_MOUNT_MODE, mode) }
   }
 
-  /** 是否已经挂载好（检查 /proc 和 /dev/pts 两个关键挂载点）喵 */
+  /**
+   * 是否已经挂载好喵。
+   *
+   * 判据是**会话能否正常工作**所需的关键挂载点：
+   *   proc / sys / dev / dev/pts / system
+   * 其中 /dev/pts 最关键 —— 它必须是**宿主 /dev/pts 的 bind**，
+   * 否则 chroot 里的 su 找不到终端 pts/N，认为「不是终端」，
+   * 就不启动交互式 shell，会话直接空白喵。
+   *
+   * 注意：sdcard 不作为判据喵。
+   *   sdcard 只是数据访问通道，偶尔会被别的流程解掉；
+   *   把它算进判据会让 isMounted() 误报 false，
+   *   于是终端去「恢复」早就死掉的旧会话 -> 空白界面喵。
+   *   sdcard 由 ensureSdcard() 单独补挂即可喵。
+   */
   fun isMounted(): Boolean {
     val mounts = runCatching { File("/proc/mounts").readText() }.getOrNull() ?: return false
-    // 官方 f_isAllReady 的判据：proc sys dev dev/pts system sdcard 六项齐全喵
+    val needed = listOf("proc", "sys", "dev", "dev/pts", "system")
+    return needed.all { mounts.contains("$CHROOT/$it ") }
+  }
+
+  /** 官方完整的六项判据（用于自检展示）喵 */
+  fun isFullyMounted(): Boolean {
+    val mounts = runCatching { File("/proc/mounts").readText() }.getOrNull() ?: return false
     val needed = listOf("proc", "sys", "dev", "dev/pts", "system", "sdcard")
     return needed.all { mounts.contains("$CHROOT/$it ") }
   }
@@ -64,8 +84,8 @@ object ChrootManager {
    */
   fun mount(): Pair<Boolean, String> {
     if (isMounted()) {
-      // 官方 bootkali_init 判定六项齐全才算好，
-      // 但 sdcard 偶尔会被别的流程解掉 —— 顺手补一下喵。
+      // 每次都自愈一下：/dev/pts 必须是宿主 bind，sdcard 偶尔会被解掉喵
+      fixDevpts()
       ensureSdcard()
       return true to "Kali chroot 已挂载"
     }
@@ -77,9 +97,19 @@ object ChrootManager {
     val ctx = appContext
     if (ctx != null) {
       val (ok, log) = NhScripts.mount(ctx)
-      if (ok && isMounted()) return true to "Kali chroot 挂载完成"
+      // 官方脚本会挂一个**独立的** devpts 实例，
+      // 但我们必须用**宿主 /dev/pts 的 bind**，
+      // 否则 chroot 里的 su 找不到终端 pts/N，认为「不是终端」，
+      // 不启动交互式 shell -> 会话一片空白喵。
+      fixDevpts()
+      if (ok && isMounted()) {
+        ensureSdcard()
+        return true to "Kali chroot 挂载完成"
+      }
       // 脚本失败时退回内置命令兜底喵
       runCatching { su(buildMountCommands().joinToString("; ")) }
+      fixDevpts()
+      ensureSdcard()
       return if (isMounted()) {
         true to "Kali chroot 挂载完成（兜底路径）"
       } else {
@@ -99,6 +129,31 @@ object ChrootManager {
 
   /** Application context，用于释放官方脚本喵 */
   private var appContext: android.content.Context? = null
+
+  /**
+   * 把 chroot 的 /dev/pts 换成**宿主 /dev/pts 的 bind** 喵。
+   *
+   * 这是会话能用的关键喵：
+   *   App 的终端会话的 stdin/stdout 连的是宿主 /dev/pts/N（伪终端），
+   *   如果 chroot 内是另一个独立的 devpts 实例，里面就没有 pts/N，
+   *   ttyname() 就会失败 -> su 判定「不是终端」-> 不启动交互式 shell ->
+   *   子进程立刻 zombie -> 终端一片空白，而且完全无法输入喵。
+   *
+   * 官方 NHLauncher 之所以没这个问题，是因为它 bind 的是整个 /dev，
+   * /dev/pts 自然跟着一起过来喵。
+   */
+  fun fixDevpts() {
+    val c = CHROOT
+    // 独立 devpts 实例（不是宿主的 bind）才需要换掉喵
+    val current = runCatching { File("/proc/mounts").readText() }.getOrDefault("")
+    val line = current.lines().firstOrNull { it.contains(" $c/dev/pts ") }
+    val isBindOfHost = line?.contains("/dev/pts") == true
+    if (isBindOfHost) return
+    runCatching { su("umount -l $c/dev/pts 2>/dev/null; umount $c/dev/pts 2>/dev/null; true") }
+    runCatching {
+      su("mkdir -p $c/dev/pts; mount -o bind /dev/pts $c/dev/pts")
+    }
+  }
 
   /**
    * 补挂 sdcard 喵。
@@ -125,7 +180,7 @@ object ChrootManager {
   }
 
   /** 判断 su 是否可用喵（不依赖 libsu 初始化） */
-  private fun hasRoot(): Boolean = runCatching {
+  fun hasRoot(): Boolean = runCatching {
     val p = ProcessBuilder("su", "-c", "id").redirectErrorStream(true).start()
     val out = p.inputStream.bufferedReader().readText()
     p.waitFor()
@@ -171,7 +226,13 @@ object ChrootManager {
 
       // /dev 直接 bind 宿主的 —— 官方做法，设备节点一次到位喵
       "mountpoint -q $c/dev || mount -o bind /dev $c/dev",
-      "mountpoint -q $c/dev/pts || mount -t devpts devpts $c/dev/pts",
+      // 关键喵：/dev/pts 必须 **bind 宿主的**，不能独立 mount 一个 devpts！
+      // 因为 App 的终端会话的 stdin/stdout 连的是宿主 /dev/pts/N（一个伪终端），
+      // 如果 chroot 内是另一个 devpts 实例，里面就找不到 pts/N，
+      // 于是 ttyname() 失败 -> su 认为「不是终端」-> 不启动交互式 shell ->
+      // 子进程立刻变成 zombie -> 会话一片空白，终端完全没法用喵。
+      // 这也是「官方 Launcher 挂载能用、我们挂载空白」的根本原因喵。
+      "mountpoint -q $c/dev/pts || mount -o bind /dev/pts $c/dev/pts",
       "mountpoint -q $c/dev/shm || mount -o rw,nosuid,nodev,mode=1777 -t tmpfs tmpfs $c/dev/shm",
 
       // proc / sys / system 喵
