@@ -64,7 +64,15 @@ for f in --version -v -V --help; do
       ;;
     *KernelSU* )
       SU_FLAVOR="KernelSU"
-      SU2=("${K_SU[@]}")
+      ## IMPORTANT: do NOT use "su -M -p -c" here.
+      ## KernelSU's -M flag creates a NEW mount namespace, so the chroot
+      ## inside it cannot see the /proc mounted from the app side.
+      ## Without /proc there is no /proc/self/cwd, and claude (a Node
+      ## single-executable application, which resolves its working
+      ## directory via readlink("/proc/self/cwd")) fails with
+      ##   "Can't access working directory /root: Path /root does not exist".
+      ## Plain "su -c" stays in the current mount namespace and works.
+      SU2=("${U_SU[@]}")
       ;;
   esac
   [ -n "$SU_FLAVOR" ] && [ "$SU_FLAVOR" != "unknown" ] && break

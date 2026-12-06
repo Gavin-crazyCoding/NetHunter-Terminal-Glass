@@ -166,6 +166,12 @@ class NeoTermActivity : AppCompatActivity(), ServiceConnection, SharedPreference
    */
   private fun maybeMountChroot() {
     ChrootManager.init(this)
+    // 关键喵：先自愈 /proc，再判断是否已挂载喵。
+    // 顺序不能反：isMounted() 现在会检查 /proc 是否有内容，
+    // 如果 /proc 是空的，isMounted() 就是 false，
+    // 于是会跳过 mount() —— 而 mount() 里才有 ensureProc()，
+    // 就形成了「永远修不好」的死循环喵。
+    runCatching { ChrootManager.ensureProc() }
     // 诊断日志写到 App 自己的目录，方便用 /proc/<pid>/root 读喵
     runCatching {
       java.io.File(filesDir, "kali_diag.log").writeText(
@@ -215,6 +221,12 @@ class NeoTermActivity : AppCompatActivity(), ServiceConnection, SharedPreference
    * 后者才是 `claude` 报 `Path "/root" does not exist` 的根因喵。
    */
   private fun ensureKaliTerminal() {
+    // 关键喵：每次都先确保 chroot 的 /proc 真的有内容喵。
+    // /proc 空了的话，chroot 里就没有 /proc/self/cwd，
+    // claude（Node SEA）靠它定位工作目录，拿不到就报
+    // "Can't access working directory /root" 喵。
+    runCatching { ChrootManager.ensureProc() }
+
     // 关键喵：先把历史遗留的「初始命令」清掉喵。
     // 早期版本把 chroot 切换写进了初始命令，导致每次开终端都刷一长串
     // export，还会引用本 ROM 上不存在的 /system/bin/chroot，
@@ -873,16 +885,23 @@ class NeoTermActivity : AppCompatActivity(), ServiceConnection, SharedPreference
           runCatching { session.finishIfRunning() }
         }
         addNewSession(null, false, createRevealAnimation())
-        // 挂载还没好的话，等一会儿再建一个喵
+        // 挂载还没好的话，等挂好再建一个喵。
+        // 关键：会话必须**在 chroot 挂好之后**才建，
+        // 否则 bash kali 里的 su 会因为找不到 chroot 而立刻退出，
+        // 终端就是一片空白、而且完全无法输入喵。
         if (!chrootHealthy) {
           Handler(Looper.getMainLooper()).postDelayed({
             runCatching {
-              if (ChrootManager.isMounted() && termService!!.sessions.isEmpty()) {
-                ChrootManager.mount()
+              if (ChrootManager.isMounted()) return@runCatching
+              ChrootManager.mount()
+              if (ChrootManager.isMounted()) {
+                // 把刚才那个失败的会话换掉喵
+                val dead = termService!!.sessions.toList()
+                for (session in dead) runCatching { session.finishIfRunning() }
                 addNewSession(null, false, createRevealAnimation())
               }
             }
-          }, 3000)
+          }, 2500)
         }
         return
       }

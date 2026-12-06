@@ -68,7 +68,10 @@ object ChrootManager {
   fun isMounted(): Boolean {
     val mounts = runCatching { File("/proc/mounts").readText() }.getOrNull() ?: return false
     val needed = listOf("proc", "sys", "dev", "dev/pts", "system")
-    return needed.all { mounts.contains("$CHROOT/$it ") }
+    if (!needed.all { mounts.contains("$CHROOT/$it ") }) return false
+    // /proc 必须真的有内容喵（空目录 = 挂载失败）喵
+    return runCatching { File("$CHROOT/proc").list()?.isNotEmpty() == true }
+      .getOrDefault(false)
   }
 
   /** 官方完整的六项判据（用于自检展示）喵 */
@@ -83,6 +86,14 @@ object ChrootManager {
    * 幂等：已经挂载则直接返回成功喵。
    */
   fun mount(): Pair<Boolean, String> {
+    // 关键喵：挂载点存在不等于 /proc 真的能用喵。
+    // 如果之前 mount -t proc 失败过，$MNT/proc 会是个**空目录**，
+    // 于是 chroot 里没有 /proc/self、/proc/self/cwd，
+    // 而 claude（Node SEA 单文件应用）正是靠 readlink("/proc/self/cwd")
+    // 来定位工作目录的 —— 拿不到就报
+    //   "Can't access working directory /root: Path /root does not exist" 喵。
+    // 所以每次都先自愈 /proc 喵。
+    ensureProc()
     if (isMounted()) {
       // 每次都自愈一下：/dev/pts 必须是宿主 bind，sdcard 偶尔会被解掉喵
       fixDevpts()
@@ -142,16 +153,91 @@ object ChrootManager {
    * 官方 NHLauncher 之所以没这个问题，是因为它 bind 的是整个 /dev，
    * /dev/pts 自然跟着一起过来喵。
    */
+  /**
+   * 确保 chroot 的 `/proc` 真的挂上了、而且**内容非空** 喵。
+   *
+   * 为什么这么较真喵：
+   *   `mount -t proc proc $MNT/proc` 偶尔会因为旧挂载还在而失败，
+   *   结果 $MNT/proc 只是个空目录 —— 挂载点"存在"，但里面什么都没有。
+   *   chroot 里于是没有 /proc/self、/proc/self/cwd，
+   *   而 claude（Node SEA）就是靠 readlink("/proc/self/cwd")
+   *   来确定工作目录的，拿不到就直接报
+   *     "Can't access working directory /root: Path /root does not exist" 喵。
+   *   这也是「官方 Launcher 挂载后一切正常、我们挂载就报错」的最隐蔽差异喵。
+   */
+  /**
+   * 找一个能用的 busybox 喵。
+   *
+   * 官方 bootkali_init 也是用 `$BUSYBOX mount ...` 来挂 chroot 的，
+   * 它自带一个 busybox_nh（NetHunter 装 chroot 时会放到 /data/adb/ksu/bin）喵。
+   */
+  private fun busybox(): String {
+    val candidates = listOf(
+      "/data/adb/ksu/bin/busybox_nh",
+      "/data/adb/ksu/bin/busybox",
+      "/data/adb/magisk/busybox",
+      "/system/xbin/busybox",
+    )
+    return candidates.firstOrNull { File(it).exists() } ?: "busybox"
+  }
+
+  fun ensureProc() {
+    val c = CHROOT
+    // 已经有内容就不用折腾了喵
+    val hasContent = runCatching {
+      File("$c/proc").list()?.isNotEmpty() == true
+    }.getOrDefault(false)
+    if (hasContent) return
+
+    // 关键喵：必须用 **busybox 的 mount**，不能用系统的 mount 喵！
+    // Android 12+ 对 mount 做了 namespace 隔离，
+    // 用 toybox 的 mount 在 App 的上下文里会「静默失败」——
+    // 命令返回 0，但挂载根本没发生，结果 $MNT/proc 就是个空目录喵。
+    // busybox_nh（NetHunter 自带）走的是另一条路径，能挂成功喵。
+    val bb = busybox()
+    val umountOut = runCatching {
+      su("$bb umount -l $c/proc 2>/dev/null; $bb umount $c/proc 2>/dev/null; true")
+    }.getOrDefault(emptyList())
+    val mountOut = runCatching {
+      su("mkdir -p $c/proc; $bb mount -t proc proc $c/proc; echo __MOUNTED__")
+    }.getOrDefault(emptyList())
+    android.util.Log.i("ChrootManager", "ensureProc umount=$umountOut mount=$mountOut")
+    // 同时写到 App 私有目录，方便用 /proc/<pid>/root 读喵
+    runCatching {
+      val ctx = appContext
+      if (ctx != null) {
+        java.io.File(ctx.filesDir, "proc_diag.log").appendText(
+          "ensureProc umount=$umountOut mount=$mountOut\n"
+        )
+      }
+    }
+    // 还是空的就没辙了，至少记录下来喵
+    val ok = runCatching {
+      File("$c/proc").list()?.isNotEmpty() == true
+    }.getOrDefault(false)
+    if (!ok) {
+      android.util.Log.w("ChrootManager", "ensureProc: $c/proc is still empty")
+    }
+  }
+
+  /**
+   * 确保 chroot 的 /dev/pts 是**独立的 devpts 实例**喵。
+   *
+   * 官方 bootkali_init 就是这么做的（mount -t devpts devpts $MNT/dev/pts），
+   * 这样 chroot 里的 /dev 树是「自洽」的喵。
+   * 如果它是宿主 /dev/pts 的 bind，路径解析会跨过 chroot 边界，
+   * Node/claude 用 getcwd() 拿到的路径就解析不到，
+   * 于是报 "Can't access working directory /root" 喵。
+   */
   fun fixDevpts() {
     val c = CHROOT
-    // 独立 devpts 实例（不是宿主的 bind）才需要换掉喵
     val current = runCatching { File("/proc/mounts").readText() }.getOrDefault("")
     val line = current.lines().firstOrNull { it.contains(" $c/dev/pts ") }
-    val isBindOfHost = line?.contains("/dev/pts") == true
-    if (isBindOfHost) return
+    // 已经是独立 devpts 就好了喵
+    if (line != null && line.startsWith("devpts ")) return
     runCatching { su("umount -l $c/dev/pts 2>/dev/null; umount $c/dev/pts 2>/dev/null; true") }
     runCatching {
-      su("mkdir -p $c/dev/pts; mount -o bind /dev/pts $c/dev/pts")
+      su("mkdir -p $c/dev/pts; mount -t devpts devpts $c/dev/pts")
     }
   }
 
@@ -225,14 +311,36 @@ object ChrootManager {
       "mkdir -p $c/dev $c/dev/pts $c/dev/shm $c/proc $c/sys $c/system $c/sdcard $c/dev/binderfs",
 
       // /dev 直接 bind 宿主的 —— 官方做法，设备节点一次到位喵
+      // 关键喵：/dev 必须用 **tmpfs**（官方 bootkali_init 的做法），
+      // 不能用 `bind /dev` 喵！
+      //
+      // 原因：bind /dev 时，chroot 里的 /dev/pts、/dev/net 等子挂载
+      // 指向的是**宿主的 mount**，路径解析会跨过 chroot 边界，
+      // 于是 Node/claude 这类程序用 getcwd()/readlink() 拿到的路径
+      // 在自己的命名空间里对不上 ->
+      //   "Can't access working directory /root: Path /root does not exist" 喵。
+      //
+      // 用 tmpfs 之后，chroot 里的 /dev 是「自洽」的，
+      // getcwd() 返回的 /root 在 chroot 内能解析到，claude 就能正常工作喵。
+      // 官方做法：bind 宿主的 /dev，然后在里面独立挂 devpts 喵。
+      // 注意：之前试过用 tmpfs 挂 /dev，结果 claude 反而报
+      // "Can't access working directory /root/projects" ——
+      // 因为 tmpfs 会让 chroot 里的 /dev 与宿主的 /dev 脱节，
+      // 设备节点(/dev/null 等)全没了，Node 初始化时就失败喵。
+      // 所以必须照搬官方的 bind 做法喵。
       "mountpoint -q $c/dev || mount -o bind /dev $c/dev",
-      // 关键喵：/dev/pts 必须 **bind 宿主的**，不能独立 mount 一个 devpts！
-      // 因为 App 的终端会话的 stdin/stdout 连的是宿主 /dev/pts/N（一个伪终端），
-      // 如果 chroot 内是另一个 devpts 实例，里面就找不到 pts/N，
-      // 于是 ttyname() 失败 -> su 认为「不是终端」-> 不启动交互式 shell ->
-      // 子进程立刻变成 zombie -> 会话一片空白，终端完全没法用喵。
-      // 这也是「官方 Launcher 挂载能用、我们挂载空白」的根本原因喵。
-      "mountpoint -q $c/dev/pts || mount -o bind /dev/pts $c/dev/pts",
+      "mountpoint -q $c/dev/pts || mount -t devpts devpts $c/dev/pts",
+      "[ -e $c/dev/null ] || mknod -m 666 $c/dev/null c 1 3",
+      "[ -e $c/dev/zero ] || mknod -m 666 $c/dev/zero c 1 5",
+      "[ -e $c/dev/full ] || mknod -m 666 $c/dev/full c 1 7",
+      "[ -e $c/dev/random ] || mknod -m 666 $c/dev/random c 1 8",
+      "[ -e $c/dev/urandom ] || mknod -m 666 $c/dev/urandom c 1 9",
+      "[ -e $c/dev/tty ] || mknod -m 666 $c/dev/tty c 5 0",
+      "[ -e $c/dev/console ] || mknod -m 600 $c/dev/console c 5 1",
+      "[ -e $c/dev/ptmx ] || ln -s /dev/pts/ptmx $c/dev/ptmx 2>/dev/null || true",
+      "[ -e $c/dev/stdin ] || ln -s /proc/self/fd/0 $c/dev/stdin 2>/dev/null || true",
+      "[ -e $c/dev/stdout ] || ln -s /proc/self/fd/1 $c/dev/stdout 2>/dev/null || true",
+      "[ -e $c/dev/stderr ] || ln -s /proc/self/fd/2 $c/dev/stderr 2>/dev/null || true",
       "mountpoint -q $c/dev/shm || mount -o rw,nosuid,nodev,mode=1777 -t tmpfs tmpfs $c/dev/shm",
 
       // proc / sys / system 喵
@@ -254,10 +362,6 @@ object ChrootManager {
 
       // /dev/fd 等符号链接（官方也建）喵
       // 官方建的是 chroot 里的 /dev/fd 等符号链接喵
-      "[ -e $c/dev/fd ] || ln -s /proc/self/fd $c/dev/fd 2>/dev/null || true",
-      "[ -e $c/dev/stdin ] || ln -s /proc/self/fd/0 $c/dev/stdin 2>/dev/null || true",
-      "[ -e $c/dev/stdout ] || ln -s /proc/self/fd/1 $c/dev/stdout 2>/dev/null || true",
-      "[ -e $c/dev/stderr ] || ln -s /proc/self/fd/2 $c/dev/stderr 2>/dev/null || true",
 
       // DNS：把设备当前的 DNS 写进 chroot喵
       "true > $c/etc/resolv.conf",
