@@ -4,6 +4,19 @@
   <string name="paste_text">Paste</string>
   <string name="super_paste_text">Super Paste</string>
   <string name="text_selection_more">More</string>
+  <string name="ai_ask">Ask AI</string>
+  <string name="ai_config_title">AI Configuration</string>
+  <string name="ai_api_key_hint">API Key</string>
+  <string name="ai_api_url_hint">API Base URL</string>
+  <string name="ai_model_name_hint">Model Name</string>
+  <string name="ai_save">Save</string>
+  <string name="ai_close">Close</string>
+  <string name="ai_generating">Generating...</string>
+  <string name="ai_preset_openai">OpenAI</string>
+  <string name="ai_preset_deepseek">DeepSeek</string>
+  <string name="ai_msg_config_saved">Configuration Saved</string>
+  <string name="ai_msg_api_key_required">API Key Required</string>
+  <string name="ai_explanation_title">AI Explanation</string>
 
   <string name="toggle_tab_switcher_menu_item">Toggle Tabs</string>
   <string name="new_session">New Session</string>
@@ -147,6 +160,10 @@
   <string name="about_source_label">Source Code</string>
   <string name="about_reset_label">Reset App</string>
   <string name="about_reset_label_desc">Clear all files except user home directory</string>
+  <string name="about_custom_info_title">Localization &amp; AI</string>
+  <string name="about_custom_info_author">X黑手汉化 增加AI</string>
+  <string name="about_custom_info_author_extra">开发：X黑手-WhiteGavin</string>
+  <string name="about_custom_info_website">X黑手官网：xheishou.com</string>
   <string name="support_donate_label">Donate</string>
   <string name="support_donate_description">If you like this app, you can offer developers a cup of coffee</string>
   <string name="support_donate_dialog_text">This app is made in my spare time. Not only me needs to develop app, but

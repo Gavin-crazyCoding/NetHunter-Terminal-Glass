@@ -32,6 +32,15 @@ import com.offsec.nhterm.backend.TerminalBuffer;
 import com.offsec.nhterm.backend.TerminalEmulator;
 import com.offsec.nhterm.backend.TerminalSession;
 import com.offsec.nhterm.component.completion.OnAutoCompleteListener;
+import com.offsec.nhterm.utils.AIClient;
+
+import android.app.AlertDialog;
+import android.content.SharedPreferences;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
 
 import com.offsec.nhterm.R;
 import com.offsec.nhterm.backend.*;
@@ -1057,6 +1066,7 @@ public final class TerminalView extends View {
           ClipboardManager clipboard = (ClipboardManager) getContext().getSystemService(Context.CLIPBOARD_SERVICE);
           menu.add(Menu.NONE, 1, Menu.NONE, R.string.copy_text).setShowAsAction(show);
           menu.add(Menu.NONE, 2, Menu.NONE, R.string.paste_text).setEnabled(clipboard.hasPrimaryClip()).setShowAsAction(show);
+          menu.add(Menu.NONE, 4, Menu.NONE, R.string.ai_ask).setShowAsAction(show);
           menu.add(Menu.NONE, 3, Menu.NONE, R.string.text_selection_more);
 
           return true;
@@ -1083,7 +1093,13 @@ public final class TerminalView extends View {
               pasteFromClipboard();
               break;
             case 3:
-              showContextMenu();
+              showMoreOptions(mode);
+              break;
+            case 4:
+              String textToExplain = mEmulator.getSelectedText(mSelX1, mSelY1, mSelX2, mSelY2).trim();
+              if (!textToExplain.isEmpty()) {
+                showAIExplanation(textToExplain);
+              }
               break;
           }
           toggleSelectingText(null);
@@ -1131,6 +1147,192 @@ public final class TerminalView extends View {
       mSelX1 = mSelY1 = mSelX2 = mSelY2 = -1;
       invalidate();
     }
+  }
+
+  private void showMoreOptions(final ActionMode mode) {
+    final String selectedText = mEmulator.getSelectedText(mSelX1, mSelY1, mSelX2, mSelY2).trim();
+    CharSequence[] options = new CharSequence[]{"分享 (Share)", "搜索 (Search)"};
+    new AlertDialog.Builder(getContext())
+      .setItems(options, (dialog, which) -> {
+        if (which == 0) {
+          android.content.Intent sendIntent = new android.content.Intent();
+          sendIntent.setAction(android.content.Intent.ACTION_SEND);
+          sendIntent.putExtra(android.content.Intent.EXTRA_TEXT, selectedText);
+          sendIntent.setType("text/plain");
+          getContext().startActivity(android.content.Intent.createChooser(sendIntent, null));
+        } else if (which == 1) {
+          android.content.Intent searchIntent = new android.content.Intent(android.content.Intent.ACTION_WEB_SEARCH);
+          searchIntent.putExtra(android.app.SearchManager.QUERY, selectedText);
+          try {
+            getContext().startActivity(searchIntent);
+          } catch (Exception e) {
+            // Ignore
+          }
+        }
+        mode.finish();
+      })
+      .show();
+  }
+
+  private void showAIExplanation(String text) {
+    // Try to get config from NetHunter App first
+    boolean configFound = false;
+    String apiKey = "";
+    String apiUrl = "";
+    String modelName = "";
+
+    try (android.database.Cursor cursor = getContext().getContentResolver().query(
+      android.net.Uri.parse("content://com.offsec.nethunter.aiconfig"), null, null, null, null)) {
+      if (cursor != null && cursor.moveToFirst()) {
+        apiKey = cursor.getString(cursor.getColumnIndex("api_key"));
+        apiUrl = cursor.getString(cursor.getColumnIndex("api_url"));
+        modelName = cursor.getString(cursor.getColumnIndex("model_name"));
+        if (apiKey != null && !apiKey.isEmpty()) {
+          configFound = true;
+        }
+      }
+    } catch (Exception e) {
+      // Ignore, provider might not be available or permission denied
+    }
+
+    if (configFound) {
+      performAIRequest(text, apiKey, apiUrl, modelName);
+      return;
+    }
+
+    // Fallback to local prefs
+    SharedPreferences prefs = getContext().getSharedPreferences("com.offsec.nhterm_preferences", Context.MODE_PRIVATE);
+    apiKey = prefs.getString("ai_api_key", "");
+
+    if (apiKey.isEmpty()) {
+      showAIConfigDialog(text);
+    } else {
+      performAIRequest(text, apiKey, prefs);
+    }
+  }
+
+  private void performAIRequest(String text, String apiKey, String url, String model) {
+    AlertDialog.Builder builder = new AlertDialog.Builder(getContext());
+    builder.setTitle(R.string.ai_explanation_title);
+
+    ScrollView scrollView = new ScrollView(getContext());
+    final TextView tv = new TextView(getContext());
+    tv.setText(R.string.ai_generating);
+    tv.setPadding(40, 40, 40, 40);
+    tv.setTextIsSelectable(true);
+    scrollView.addView(tv);
+
+    builder.setView(scrollView);
+    builder.setPositiveButton(R.string.ai_close, (dialog, which) -> dialog.dismiss());
+
+    AlertDialog resultDialog = builder.create();
+    resultDialog.show();
+
+    String systemPrompt = "You are a Linux terminal expert. Explain the following terminal output or command clearly and concisely in Chinese (中文). If it's an error, suggest fixes. If it looks like an incomplete command, suggest how to complete it.";
+
+    AIClient.sendMessage(systemPrompt, text, apiKey, url, model, new AIClient.AIResponseListener() {
+      private boolean isFirstChunk = true;
+
+      @Override
+      public void onNext(String chunk) {
+        if (isFirstChunk) {
+          tv.setText("");
+          isFirstChunk = false;
+        }
+        tv.append(chunk);
+      }
+
+      @Override
+      public void onSuccess(String response) {
+        if (isFirstChunk) {
+          tv.setText(response);
+        }
+      }
+
+      @Override
+      public void onError(String error) {
+        tv.setText("Error: " + error);
+      }
+    });
+  }
+
+  private void showAIConfigDialog(final String pendingText) {
+    SharedPreferences prefs = getContext().getSharedPreferences("com.offsec.nhterm_preferences", Context.MODE_PRIVATE);
+    AlertDialog.Builder builder = new AlertDialog.Builder(getContext());
+    builder.setTitle(R.string.ai_config_title);
+
+    LinearLayout layout = new LinearLayout(getContext());
+    layout.setOrientation(LinearLayout.VERTICAL);
+    layout.setPadding(50, 40, 50, 10);
+
+    final EditText etApiKey = new EditText(getContext());
+    etApiKey.setHint(R.string.ai_api_key_hint);
+    etApiKey.setText(prefs.getString("ai_api_key", ""));
+    layout.addView(etApiKey);
+
+    final EditText etApiUrl = new EditText(getContext());
+    etApiUrl.setHint(R.string.ai_api_url_hint);
+    etApiUrl.setText(prefs.getString("ai_api_url", "https://api.openai.com/v1"));
+    layout.addView(etApiUrl);
+
+    final EditText etModel = new EditText(getContext());
+    etModel.setHint(R.string.ai_model_name_hint);
+    etModel.setText(prefs.getString("ai_model_name", "gpt-3.5-turbo"));
+    layout.addView(etModel);
+
+    // Preset buttons layout
+    LinearLayout presets = new LinearLayout(getContext());
+    presets.setOrientation(LinearLayout.HORIZONTAL);
+
+    Button btnOpenAI = new Button(getContext());
+    btnOpenAI.setText(R.string.ai_preset_openai);
+    btnOpenAI.setOnClickListener(v -> {
+      etApiUrl.setText("https://api.openai.com/v1");
+      etModel.setText("gpt-3.5-turbo");
+    });
+
+    Button btnDeepSeek = new Button(getContext());
+    btnDeepSeek.setText(R.string.ai_preset_deepseek);
+    btnDeepSeek.setOnClickListener(v -> {
+      etApiUrl.setText("https://api.deepseek.com");
+      etModel.setText("deepseek-chat");
+    });
+
+    presets.addView(btnOpenAI);
+    presets.addView(btnDeepSeek);
+    layout.addView(presets);
+
+    builder.setView(layout);
+
+    builder.setPositiveButton(R.string.ai_save, (dialog, which) -> {
+      String apiKey = etApiKey.getText().toString().trim();
+      String apiUrl = etApiUrl.getText().toString().trim();
+      String model = etModel.getText().toString().trim();
+
+      if (apiUrl.isEmpty()) apiUrl = "https://api.openai.com/v1";
+      if (model.isEmpty()) model = "gpt-3.5-turbo";
+
+      prefs.edit()
+        .putString("ai_api_key", apiKey)
+        .putString("ai_api_url", apiUrl)
+        .putString("ai_model_name", model)
+        .apply();
+
+      Toast.makeText(getContext(), R.string.ai_msg_config_saved, Toast.LENGTH_SHORT).show();
+
+      if (pendingText != null && !apiKey.isEmpty()) {
+        performAIRequest(pendingText, apiKey, prefs);
+      }
+    });
+
+    builder.setNegativeButton(R.string.ai_close, (dialog, which) -> dialog.dismiss());
+    builder.show();
+  }
+
+  private void performAIRequest(String text, String apiKey, SharedPreferences prefs) {
+    String url = prefs.getString("ai_api_url", "https://api.openai.com/v1");
+    String model = prefs.getString("ai_model_name", "gpt-3.5-turbo");
+    performAIRequest(text, apiKey, url, model);
   }
 
   public TerminalSession getCurrentSession() {

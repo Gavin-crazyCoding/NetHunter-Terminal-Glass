@@ -13,6 +13,8 @@ import androidx.core.app.NotificationCompat
 import com.offsec.nhterm.R
 import com.offsec.nhterm.backend.EmulatorDebug
 import com.offsec.nhterm.backend.TerminalSession
+import com.offsec.nhterm.bridge.SessionId
+import com.offsec.nhterm.component.config.NeoPreference
 import com.offsec.nhterm.component.config.NeoTermPath
 import com.offsec.nhterm.component.session.ShellParameter
 import com.offsec.nhterm.component.session.XParameter
@@ -120,22 +122,35 @@ class NeoTermService : Service() {
   }
 
   private fun createOrFindSession(parameter: ShellParameter): TerminalSession {
-    if (parameter.willCreateNewSession()) {
-      NLog.d("createOrFindSession: creating new session")
-      val session = Terminals.createSession(this, parameter)
-      mTerminalSessions.add(session)
-      return session
+    if (!parameter.willCreateNewSession()) {
+      val requestedId = parameter.sessionId?.sessionId
+      NLog.d("createOrFindSession: find session by id $requestedId")
+
+      val session = if (requestedId.isNullOrEmpty()
+        || requestedId == SessionId.CURRENT_SESSION.sessionId
+      ) {
+        // 「current」或空 id 表示复用最近使用的会话喵。
+        NeoPreference.getCurrentSession(this)?.takeIf { it.isRunning() }
+          ?: mTerminalSessions.lastOrNull { it.isRunning() }
+      } else {
+        mTerminalSessions.find { it.mHandle == requestedId }
+      }
+
+      if (session != null) {
+        if (parameter.initialCommand?.isNotEmpty() == true) {
+          session.write(parameter.initialCommand + "\n")
+        }
+        return session
+      }
+
+      // 指定的会话已经不存在（例如被回收、App 重启过），
+      // 这里不能抛异常，否则 NetHunter 跳转终端执行命令时会闪退喵。
+      NLog.d("createOrFindSession: session $requestedId not found, creating a new one")
     }
 
-    val sessionId = parameter.sessionId!!
-    NLog.d("createOrFindSession: find session by id $sessionId")
-
-    val session = mTerminalSessions.find { it.mHandle == sessionId.sessionId }
-      ?: throw IllegalArgumentException("cannot find session by given id")
-
-    if (parameter.initialCommand?.isNotEmpty() == true) {
-      session.write(parameter.initialCommand + "\n")
-    }
+    NLog.d("createOrFindSession: creating new session")
+    val session = Terminals.createSession(this, parameter)
+    mTerminalSessions.add(session)
     return session
   }
 

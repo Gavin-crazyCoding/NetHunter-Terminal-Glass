@@ -38,3 +38,6 @@ release/
 /captures
 .externalNativeBuild
 
+# 根目录这份 keystore 与 nhterm/nethunter-debug.jks 完全一致（md5 相同），
+# 只保留一份入库，避免重复喵
+/nethunter-debug.jks

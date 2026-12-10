@@ -168,7 +168,7 @@ class AboutActivity : AppCompatActivity() {
     }
 
     findViewById<View>(R.id.about_source_code_view).setOnClickListener {
-      openUrl("https://gitlab.com/kalilinux/nethunter/apps/kali-nethunter-term")
+      openUrl("https://github.com/Gavin-crazyCoding/NetHunter-Terminal-Glass")
     }
 
     findViewById<View>(R.id.about_reset_app_view).setOnClickListener {

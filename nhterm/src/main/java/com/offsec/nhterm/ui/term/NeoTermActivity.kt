@@ -52,6 +52,7 @@ import com.offsec.nhterm.tools.ThemeManager
 import com.offsec.nhterm.tools.LocaleHelper
 import com.offsec.nhterm.ui.pm.PackageManagerActivity
 import com.offsec.nhterm.ui.settings.SettingActivity
+import com.offsec.nhterm.utils.AppUpdateChecker
 import com.offsec.nhterm.utils.FullScreenHelper
 import com.offsec.nhterm.utils.NeoPermission
 import com.offsec.nhterm.utils.RangedInt
@@ -154,6 +155,38 @@ class NeoTermActivity : AppCompatActivity(), ServiceConnection, SharedPreference
     val serviceIntent = Intent(this, NeoTermService::class.java)
     startService(serviceIntent)
     bindService(serviceIntent, this, 0)
+
+    checkAppUpdateOnStartup()
+  }
+
+  private fun checkAppUpdateOnStartup() {
+    AppUpdateChecker.checkForUpdate(this, object : AppUpdateChecker.UpdateCheckListener {
+      override fun onUpdateAvailable(latestVersion: String, downloadUrl: String, releaseNotes: String, detailsUrl: String?) {
+        runOnUiThread {
+          val builder = MaterialAlertDialogBuilder(this@NeoTermActivity)
+          builder.setTitle("发现新版本 $latestVersion")
+          builder.setMessage(releaseNotes)
+          builder.setPositiveButton("立即更新") { _, _ ->
+            startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(downloadUrl)))
+          }
+          if (!detailsUrl.isNullOrEmpty()) {
+            builder.setNeutralButton("查看详情") { _, _ ->
+              startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(detailsUrl)))
+            }
+          }
+          builder.setNegativeButton("稍后再说", null)
+          builder.show()
+        }
+      }
+
+      override fun onNoUpdateAvailable() {
+        // Do nothing
+      }
+
+      override fun onError(errorMessage: String) {
+        // Do nothing
+      }
+    })
   }
 
   /**
@@ -878,7 +911,10 @@ class NeoTermActivity : AppCompatActivity(), ServiceConnection, SharedPreference
       // 但要注意：App 启动时挂载可能还没完成（异步），
       // 所以先看看能不能建起来；建不起来就等挂载好了再建喵。
       val chrootHealthy = ChrootManager.isMounted()
-      if (chrootHealthy || ChrootManager.hasRoot()) {
+      // 关键喵：如果恢复的会话进程还活着（例如刚被 NetHunter 远程接口创建、
+      // 还等着执行 initialCommand），就不能把它杀掉重建，
+      // 否则命令丢失，NetHunter 缓存的 session handle 也会失效喵。
+      if ((chrootHealthy || ChrootManager.hasRoot()) && lastSession?.isRunning() != true) {
         android.util.Log.i("NhKali", "enterMain: recreating a fresh Kali session")
         val stale = termService!!.sessions.toList()
         for (session in stale) {
