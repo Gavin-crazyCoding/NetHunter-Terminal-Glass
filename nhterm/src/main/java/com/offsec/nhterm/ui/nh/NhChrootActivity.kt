@@ -18,6 +18,8 @@ import androidx.appcompat.app.AppCompatActivity
 import com.offsec.nhterm.R
 import com.offsec.nhterm.tools.ChrootManager
 import com.offsec.nhterm.tools.KaliSession
+import com.offsec.nhterm.tools.KaliServices
+import com.offsec.nhterm.tools.LocaleHelper
 import com.offsec.nhterm.tools.GlassStyle
 import com.offsec.nhterm.tools.JellyTouch
 import com.offsec.nhterm.tools.NhScripts
@@ -47,6 +49,10 @@ class NhChrootActivity : AppCompatActivity() {
 
   private lateinit var statusText: TextView
   private lateinit var logView: TextView
+  private lateinit var healthCard: LinearLayout
+  private lateinit var serviceCard: LinearLayout
+  private lateinit var serviceContainer: LinearLayout
+  private lateinit var healthContainer: LinearLayout
   private lateinit var logCard: LinearLayout
   private val ui = Handler(Looper.getMainLooper())
 
@@ -112,6 +118,27 @@ class NhChrootActivity : AppCompatActivity() {
       setPadding(dp(16), dp(14), dp(16), dp(14))
     })
     content.addView(spaced(pathCard))
+
+    // 挂载健康面板喵：逐项体检 + 一键自愈喵
+    healthCard = card()
+    healthContainer = LinearLayout(this).apply {
+      orientation = LinearLayout.VERTICAL
+      setPadding(dp(16), dp(14), dp(16), dp(14))
+    }
+    healthCard.addView(healthContainer)
+    content.addView(spaced(healthCard))
+
+    // 一键自愈按钮喵
+    content.addView(spaced(actionRow(getString(R.string.nh_btn_heal)) { doHeal() }))
+
+    // Kali 服务面板喵
+    serviceCard = card()
+    serviceContainer = LinearLayout(this).apply {
+      orientation = LinearLayout.VERTICAL
+      setPadding(dp(16), dp(14), dp(16), dp(14))
+    }
+    serviceCard.addView(serviceContainer)
+    content.addView(spaced(serviceCard))
 
     // 操作按钮喵
     content.addView(spaced(actionRow(getString(R.string.nh_btn_mount)) { doMount() }))
@@ -291,6 +318,141 @@ class NhChrootActivity : AppCompatActivity() {
     }
   }
 
+  /**
+   * 渲染挂载健康面板喵。
+   *
+   * 每一项一行：绿点=健康、黄点=已挂载但有问题、红点=未挂载喵。
+   */
+  private fun renderHealth(report: List<ChrootManager.MountItem> = ChrootManager.healthReport()) {
+    if (!::healthContainer.isInitialized) return
+    healthContainer.removeAllViews()
+    val title = TextView(this).apply {
+      text = getString(R.string.nh_health_title)
+      textSize = 13f
+      setTypeface(typeface, android.graphics.Typeface.BOLD)
+      setTextColor(Color.WHITE)
+      setPadding(0, 0, 0, dp(8))
+    }
+    healthContainer.addView(title)
+
+    for (item in report) {
+      val dot = when {
+        item.healthy -> "●"
+        item.mounted -> "◐"
+        else -> "○"
+      }
+      val color = when {
+        item.healthy -> Color.parseColor("#6FD08C")   // 绿喵
+        item.mounted -> Color.parseColor("#E8C15A")   // 黄喵
+        else -> Color.parseColor("#E8706A")           // 红喵
+      }
+      val row = TextView(this).apply {
+        text = "$dot  ${item.name}  —  ${item.detail}"
+        textSize = 12f
+        setTextColor(color)
+        setPadding(0, dp(3), 0, dp(3))
+        setTextIsSelectable(true)
+      }
+      healthContainer.addView(row)
+    }
+
+    val summary = TextView(this).apply {
+      val okCount = report.count { it.healthy }
+      text = getString(R.string.nh_health_summary, okCount, report.size)
+      textSize = 11.5f
+      setTextColor(Color.parseColor("#9FC4D8"))
+      setPadding(0, dp(8), 0, 0)
+    }
+    healthContainer.addView(summary)
+  }
+
+  /**
+   * 渲染 Kali 服务面板喵。
+   *
+   * 每个服务一行：名称 + 状态点 + 「启动/停止」按钮喵。
+   */
+  private fun renderServices() {
+    if (!::serviceContainer.isInitialized) return
+    serviceContainer.removeAllViews()
+
+    val title = TextView(this).apply {
+      text = getString(R.string.nh_services_title)
+      textSize = 13f
+      setTypeface(typeface, android.graphics.Typeface.BOLD)
+      setTextColor(Color.WHITE)
+      setPadding(0, 0, 0, dp(8))
+    }
+    serviceContainer.addView(title)
+
+    val installed = KaliServices.installed()
+    if (installed.isEmpty()) {
+      serviceContainer.addView(TextView(this).apply {
+        text = getString(R.string.nh_services_empty)
+        textSize = 12f
+        setTextColor(Color.parseColor("#9FC4D8"))
+        setPadding(0, dp(4), 0, 0)
+      })
+      return
+    }
+
+    val zh = LocaleHelper.current() != "en"
+    for (svc in installed) {
+      val state = KaliServices.state(svc.name)
+      val running = state == KaliServices.State.RUNNING
+      val dot = if (running) "●" else "○"
+      val color = if (running) Color.parseColor("#6FD08C") else Color.parseColor("#8A9BA8")
+
+      val row = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(0, dp(6), 0, dp(6))
+      }
+      val nameView = TextView(this).apply {
+        text = "$dot  ${svc.label(zh)}"
+        textSize = 12.5f
+        setTextColor(color)
+        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+      }
+      row.addView(nameView)
+
+      val btn = TextView(this).apply {
+        text = getString(if (running) R.string.nh_service_stop else R.string.nh_service_start)
+        textSize = 11.5f
+        setTextColor(Color.WHITE)
+        setPadding(dp(12), dp(6), dp(12), dp(6))
+        background = glassBlock()
+        isClickable = true
+        setOnClickListener {
+          val action = if (running) "stop" else "start"
+          runAsync(if (running) getString(R.string.nh_service_stop) else getString(R.string.nh_service_start)) {
+            val (ok, msg) = KaliServices.control(svc.name, action)
+            runOnUiThread { renderServices() }
+            appendLog("${svc.name} $action -> ${if (ok) "OK" else "FAIL"} ${msg.take(80)}")
+            ok
+          }
+        }
+      }
+      JellyTouch.attach(btn, 0.95f)
+      row.addView(btn)
+      serviceContainer.addView(row)
+    }
+  }
+
+  /**
+   * 一键自愈喵：把能修的挂载都修一遍，然后刷新面板和状态喵。
+   */
+  private fun doHeal() {
+    runAsync(getString(R.string.nh_btn_heal)) {
+      val (allHealthy, report) = ChrootManager.healAll()
+      runOnUiThread { renderHealth(report) }
+      appendLog(
+        if (allHealthy) "自愈完成：全部挂载项健康"
+        else "自愈完成，但仍有 ${report.count { !it.healthy }} 项异常"
+      )
+      allHealthy
+    }
+  }
+
   private fun refreshState() {
     val mounted = ChrootManager.isMounted()
     statusText.text = if (mounted) {
@@ -301,6 +463,9 @@ class NhChrootActivity : AppCompatActivity() {
     statusText.setTextColor(
       Color.parseColor(if (mounted) "#8CFFB0" else "#FFB4A8")
     )
+    // 顺手刷新健康面板和服务面板喵
+    runCatching { renderHealth() }
+    runCatching { renderServices() }
   }
 
   private fun card(): LinearLayout = LinearLayout(this).apply {

@@ -38,6 +38,11 @@
   </item>
 
   <item
+    android:id="@+id/menu_item_search_output"
+    android:title="@string/search_output"
+    app:showAsAction="never"/>
+
+  <item
     android:id="@+id/menu_item_package_settings"
     android:title="@string/package_settings"
     app:showAsAction="never"/>

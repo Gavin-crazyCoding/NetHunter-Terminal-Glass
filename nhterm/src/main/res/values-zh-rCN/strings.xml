@@ -178,4 +178,17 @@
   <string name="sorry_for_development">此功能仍在开发中</string>
   <string name="dangerous_zone">危险区域</string>
   <string name="reset_app_warning">这将删除并重新复制启动 Kali chroot 所需的文件</string>
+  <string name="nh_health_title">挂载健康检查</string>
+  <string name="nh_health_summary">%1$d / %2$d 项健康</string>
+  <string name="nh_btn_heal">一键自愈</string>
+  <string name="search_output">搜索输出</string>
+  <string name="search_title">搜索终端输出</string>
+  <string name="search_hint">输入关键词，边打边搜…</string>
+  <string name="search_summary">命中 %1$d 处，显示 %2$d 行</string>
+  <string name="search_close">关闭</string>
+  <string name="search_no_session">没有活动会话</string>
+  <string name="nh_services_title">Kali 服务</string>
+  <string name="nh_services_empty">chroot 里还没有装服务</string>
+  <string name="nh_service_start">启动</string>
+  <string name="nh_service_stop">停止</string>
 </resources>

@@ -74,6 +74,114 @@ object ChrootManager {
       .getOrDefault(false)
   }
 
+  /**
+   * 单项挂载的健康状态喵。
+   *
+   * @param name      挂载点名（proc / sys / dev / dev/pts / system / sdcard）喵
+   * @param mounted   内核挂载表里有没有它喵
+   * @param healthy   不只是挂了，而且**真的能用**喵
+   * @param detail    人话说明（给健康面板显示）喵
+   */
+  data class MountItem(
+    val name: String,
+    val mounted: Boolean,
+    val healthy: Boolean,
+    val detail: String,
+  )
+
+  /**
+   * 逐项体检 chroot 喵。
+   *
+   * 为什么要逐项看喵：
+   *   isMounted() 只回答「能不能用」，
+   *   出问题时用户根本不知道是哪一项坏的。
+   *   这个函数把每一项的状态和原因都摊开，
+   *   配合「一键自愈」就能自己修好喵。
+   */
+  fun healthReport(): List<MountItem> {
+    val mounts = runCatching { File("/proc/mounts").readText() }.getOrDefault("")
+    fun lineOf(m: String) = mounts.lines().firstOrNull { it.contains(" $CHROOT/$m ") }
+
+    return listOf(
+      run {
+        val line = lineOf("proc")
+        val entries = runCatching { File("$CHROOT/proc").list()?.size ?: 0 }.getOrDefault(0)
+        // /proc 挂了但里面是空的 = 挂载失败（Android 的 namespace 隔离会导致静默失败）喵
+        val healthy = line != null && entries > 10
+        MountItem(
+          "proc", line != null, healthy,
+          when {
+            line == null -> "未挂载（claude/node 会找不到 /proc/self/cwd）"
+            entries <= 10 -> "挂载了但是空的（$entries 项）—— 需要自愈"
+            else -> "正常（$entries 项）"
+          }
+        )
+      },
+      run {
+        val line = lineOf("sys")
+        MountItem("sys", line != null, line != null, if (line != null) "正常" else "未挂载")
+      },
+      run {
+        val line = lineOf("dev")
+        val hasNull = File("$CHROOT/dev/null").exists()
+        val healthy = line != null && hasNull
+        MountItem(
+          "dev", line != null, healthy,
+          when {
+            line == null -> "未挂载（设备节点全部缺失）"
+            !hasNull -> "挂载了但没有 /dev/null"
+            else -> "正常"
+          }
+        )
+      },
+      run {
+        val line = lineOf("dev/pts")
+        val ptsCount = runCatching { File("$CHROOT/dev/pts").list()?.size ?: 0 }.getOrDefault(0)
+        val healthy = line != null
+        MountItem(
+          "dev/pts", line != null, healthy,
+          when {
+            line == null -> "未挂载（su 会认为不是终端，会话空白）"
+            ptsCount == 0 -> "已挂载（当前无活动终端）"
+            else -> "正常（$ptsCount 个 pts）"
+          }
+        )
+      },
+      run {
+        val line = lineOf("system")
+        MountItem("system", line != null, line != null, if (line != null) "正常" else "未挂载（部分工具找不到 Android 命令）")
+      },
+      run {
+        val line = lineOf("sdcard")
+        val canList = runCatching { File("$CHROOT/sdcard").list()?.isNotEmpty() == true }.getOrDefault(false)
+        MountItem(
+          "sdcard", line != null, line != null && canList,
+          when {
+            line == null -> "未挂载（chroot 内看不到 /sdcard）"
+            !canList -> "已挂载但内容为空"
+            else -> "正常"
+          }
+        )
+      },
+    )
+  }
+
+  /**
+   * 一键自愈喵：把能修的挂载项都修一遍，再返回新的体检结果喵。
+   */
+  fun healAll(): Pair<Boolean, List<MountItem>> {
+    // 顺序很重要喵：/proc 必须最先修，因为后面很多判断都依赖它喵
+    runCatching { ensureProc() }
+    runCatching { fixDevpts() }
+    runCatching { ensureSdcard() }
+    // 还缺的话走一次完整挂载喵
+    if (!isMounted()) {
+      runCatching { mount() }
+    }
+    val report = healthReport()
+    return report.all { it.healthy } to report
+  }
+
   /** 官方完整的六项判据（用于自检展示）喵 */
   fun isFullyMounted(): Boolean {
     val mounts = runCatching { File("/proc/mounts").readText() }.getOrNull() ?: return false

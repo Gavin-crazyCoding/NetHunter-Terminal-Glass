@@ -1335,6 +1335,127 @@ public final class TerminalView extends View {
     performAIRequest(text, apiKey, url, model);
   }
 
+  /**
+   * 弹出「搜索终端输出」对话框喵。
+   *
+   * 边输边搜：每改一个字就重新统计命中数，
+   * 并把命中的行列出来（最多 200 行）喵。
+   */
+  public void showSearchDialog() {
+    LinearLayout box = new LinearLayout(getContext());
+    box.setOrientation(LinearLayout.VERTICAL);
+    int pad = (int) (getResources().getDisplayMetrics().density * 16);
+    box.setPadding(pad, pad / 2, pad, pad / 2);
+
+    final EditText input = new EditText(getContext());
+    input.setHint(R.string.search_hint);
+    input.setSingleLine(true);
+    box.addView(input);
+
+    final TextView summary = new TextView(getContext());
+    summary.setTextSize(12f);
+    summary.setPadding(0, pad / 2, 0, pad / 4);
+    box.addView(summary);
+
+    final TextView results = new TextView(getContext());
+    results.setTextSize(11.5f);
+    results.setTypeface(android.graphics.Typeface.MONOSPACE);
+    results.setTextIsSelectable(true);
+    box.addView(results);
+
+    final ScrollView scroller = new ScrollView(getContext());
+    scroller.addView(box);
+
+    final android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(getContext())
+      .setTitle(R.string.search_title)
+      .setView(scroller)
+      .setPositiveButton(R.string.search_close, null)
+      .create();
+
+    input.addTextChangedListener(new android.text.TextWatcher() {
+      @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+      @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
+      @Override public void afterTextChanged(android.text.Editable e) {
+        String q = e.toString();
+        if (q.trim().isEmpty()) {
+          summary.setText("");
+          results.setText("");
+          return;
+        }
+        int total = searchScrollback(q);
+        java.util.List<String> lines = grepScrollback(q, 200);
+        summary.setText(getContext().getString(R.string.search_summary, total, lines.size()));
+        StringBuilder sb = new StringBuilder();
+        for (String line : lines) {
+          sb.append(line).append('\n');
+        }
+        results.setText(sb.toString());
+      }
+    });
+
+    dialog.show();
+    input.requestFocus();
+  }
+
+  /**
+   * 在当前终端的滚动缓冲区里搜索文本喵。
+   *
+   * 为什么需要喵：
+   *   手机上一屏只能看二三十行，
+   *   跑一次 nmap / 编译一次内核就是几千行输出，
+   *   想找某一行只能疯狂往上滑 —— 有了这个就能直接定位喵。
+   *
+   * @param query 要搜的关键词（大小写不敏感）喵
+   * @return 命中次数喵
+   */
+  public int searchScrollback(String query) {
+    if (query == null || query.trim().isEmpty()) return 0;
+    if (mEmulator == null) return 0;
+    String transcript;
+    try {
+      transcript = mEmulator.getScreen().getTranscriptText();
+    } catch (Throwable t) {
+      return 0;
+    }
+    if (transcript == null || transcript.isEmpty()) return 0;
+
+    String needle = query.toLowerCase();
+    String hay = transcript.toLowerCase();
+    int count = 0;
+    int from = 0;
+    while (true) {
+      int at = hay.indexOf(needle, from);
+      if (at < 0) break;
+      count++;
+      from = at + needle.length();
+      if (count > 9999) break;   // 防止极端情况卡死喵
+    }
+    return count;
+  }
+
+  /**
+   * 把滚动缓冲区里所有命中的行挑出来喵（最多 limit 行）喵。
+   */
+  public java.util.List<String> grepScrollback(String query, int limit) {
+    java.util.List<String> hits = new java.util.ArrayList<>();
+    if (query == null || query.trim().isEmpty() || mEmulator == null) return hits;
+    String transcript;
+    try {
+      transcript = mEmulator.getScreen().getTranscriptText();
+    } catch (Throwable t) {
+      return hits;
+    }
+    if (transcript == null) return hits;
+    String needle = query.toLowerCase();
+    for (String line : transcript.split("\n")) {
+      if (line.toLowerCase().contains(needle)) {
+        hits.add(line);
+        if (hits.size() >= limit) break;
+      }
+    }
+    return hits;
+  }
+
   public TerminalSession getCurrentSession() {
     return mTermSession;
   }

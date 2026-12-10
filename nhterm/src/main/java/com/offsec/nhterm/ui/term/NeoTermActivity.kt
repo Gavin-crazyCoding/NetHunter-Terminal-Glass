@@ -480,6 +480,12 @@ class NeoTermActivity : AppCompatActivity(), ServiceConnection, SharedPreference
    * 只有 TermTab（真终端）有 TerminalSession；X 会话和标签总览页返回 null，
    * 此时 ToolExecutor 会自动退回 Bridge Intent 新建会话。
    */
+  /** 当前标签页的终端视图喵（用于搜索等只读操作）喵 */
+  private fun activeTerminalView(): com.offsec.nhterm.frontend.session.view.TerminalView? {
+    val tab = tabSwitcher.selectedTab as? TermTab ?: return null
+    return tab.termData.termView
+  }
+
   private fun activeSession(): TerminalSession? {
     val tab = tabSwitcher.selectedTab as? TermTab ?: return null
     val session = tab.termData.termSession ?: return null
@@ -675,6 +681,16 @@ class NeoTermActivity : AppCompatActivity(), ServiceConnection, SharedPreference
       }
       R.id.menu_item_new_root_session -> {
         addNewRootSession("Root Shell")
+        true
+      }
+      R.id.menu_item_search_output -> {
+        // 搜索当前会话的滚动缓冲区喵
+        val view = activeTerminalView()
+        if (view != null) {
+          view.showSearchDialog()
+        } else {
+          Toast.makeText(this, R.string.search_no_session, Toast.LENGTH_SHORT).show()
+        }
         true
       }
       R.id.menu_item_package_settings -> {

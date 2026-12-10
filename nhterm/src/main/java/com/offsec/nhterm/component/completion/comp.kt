@@ -4,6 +4,9 @@ import com.offsec.nhterm.component.NeoComponent
 
 class CompletionComponent : NeoComponent {
   override fun onServiceInit() {
+    // 历史补全放最前面：ProviderDetector 取 providers[0]，
+    // 而 canComplete 已经排除了路径类输入，所以不会抢文件补全喵
+    CompletionManager.registerProvider(HistoryCompletionProvider())
     CompletionManager.registerProvider(FileCompletionProvider())
     CompletionManager.registerProvider(ProgramCompletionProvider())
   }

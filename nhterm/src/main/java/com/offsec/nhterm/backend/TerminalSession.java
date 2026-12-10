@@ -136,6 +136,20 @@ public class TerminalSession extends TerminalOutput {
         String exitDescription = getExitDescription(exitCode);
         byte[] bytesToWrite = exitDescription.getBytes(StandardCharsets.UTF_8);
         mEmulator.append(bytesToWrite, bytesToWrite.length);
+
+        // 追加一句人话诊断喵：
+        // 光看 "(code 1)" 用户根本不知道发生了什么，
+        // 这里把退出码翻译成原因 + 修复建议喵。
+        try {
+          com.offsec.nhterm.tools.SessionDiagnostics.Diagnosis d =
+            com.offsec.nhterm.tools.SessionDiagnostics.INSTANCE.diagnose(exitCode);
+          String hint = com.offsec.nhterm.tools.SessionDiagnostics.INSTANCE.format(d);
+          byte[] hintBytes = hint.getBytes(StandardCharsets.UTF_8);
+          mEmulator.append(hintBytes, hintBytes.length);
+        } catch (Throwable ignored) {
+          // 诊断本身出问题不能影响终端喵
+        }
+
         notifyScreenUpdate();
       }
     }

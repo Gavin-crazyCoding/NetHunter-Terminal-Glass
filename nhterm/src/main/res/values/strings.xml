@@ -750,4 +750,17 @@
   <string name="nh_btn_kali_term">切换到 Kali 终端</string>
   <string name="nh_btn_kali_check">自检终端环境</string>
   <string name="kali_term_switched">已切换到 Kali 环境，新建会话生效喵</string>
+  <string name="nh_health_title">Mount Health</string>
+  <string name="nh_health_summary">%1$d / %2$d healthy</string>
+  <string name="nh_btn_heal">Heal Mounts</string>
+  <string name="search_output">Search Output</string>
+  <string name="search_title">Search Terminal Output</string>
+  <string name="search_hint">Type to search scrollback…</string>
+  <string name="search_summary">%1$d matches, showing %2$d lines</string>
+  <string name="search_close">Close</string>
+  <string name="search_no_session">No active session</string>
+  <string name="nh_services_title">Kali Services</string>
+  <string name="nh_services_empty">No services installed in the chroot</string>
+  <string name="nh_service_start">Start</string>
+  <string name="nh_service_stop">Stop</string>
 </resources>
