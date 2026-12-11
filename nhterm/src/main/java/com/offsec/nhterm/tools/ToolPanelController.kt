@@ -49,6 +49,8 @@ class ToolPanelController(
     fun onThemeToggled()
     /** 侧边栏外观调节（透明度/图标大小等）喵 */
     fun onAppearanceRequested()
+    /** AI 设置页喵 */
+    fun onAiSettings()
     /** 打开图形化代码编辑器喵 */
     fun onOpenEditor()
     fun onCloseRequested()
@@ -60,6 +62,7 @@ class ToolPanelController(
   private val langButton: TextView = root.findViewById(R.id.tool_panel_lang)
   private val themeButton: TextView = root.findViewById(R.id.tool_panel_theme)
   private val appearanceButton: TextView = root.findViewById(R.id.tool_panel_appearance)
+  private val aiSettingsButton: TextView = root.findViewById(R.id.tool_panel_ai_settings)
   private val searchInput: EditText = root.findViewById(R.id.tool_search)
   private val searchClear: ImageView = root.findViewById(R.id.tool_search_clear)
   private val emptyView: TextView = root.findViewById(R.id.tool_empty)
@@ -109,6 +112,8 @@ class ToolPanelController(
     PanelAppearance.init(root.context)
     JellyTouch.attach(appearanceButton)
     appearanceButton.setOnClickListener { callbacks.onAppearanceRequested() }
+    JellyTouch.attach(aiSettingsButton)
+    aiSettingsButton.setOnClickListener { callbacks.onAiSettings() }
 
     // 分类栏横向滑动喵：禁止父 View 拦截触摸，否则滑到一半就被 DrawerLayout 抢走；
     // 同时在触摸时禁用 DrawerLayout 的边缘滑动，让分类能顺畅左右滑。

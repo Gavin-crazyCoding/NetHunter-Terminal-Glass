@@ -151,6 +151,11 @@ class AiAssistantOverlay(private val context: Context) {
     ballParams = lp
   }
 
+  /** 确保球已经在屏幕上（被隐藏过就补回来）喵 */
+  fun ensureBall() {
+    if (ballView == null) showBall()
+  }
+
   fun hideBall() {
     ballView?.let { runCatching { wm.removeView(it) } }
     ballView = null

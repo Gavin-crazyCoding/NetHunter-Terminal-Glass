@@ -104,8 +104,6 @@ class NeoTermActivity : AppCompatActivity(), ServiceConnection, SharedPreference
     }
 
     setContentView(R.layout.ui_main)
-    // AI Agent 入口喵：任意页面都能唤起全局面板喵
-    window.decorView.post { com.offsec.nhterm.ai.AiEntry.attach(this) }
 
     toolbar = findViewById(R.id.terminal_toolbar)
     setSupportActionBar(toolbar)
@@ -391,6 +389,11 @@ class NeoTermActivity : AppCompatActivity(), ServiceConnection, SharedPreference
           toolPanel.refresh()
           toolPanel.updateGlassAlpha()
         }.show()
+      }
+
+      override fun onAiSettings() {
+        // AI 设置放在汉堡菜单里，和背景设置并排喵
+        startActivity(Intent(this@NeoTermActivity, com.offsec.nhterm.ai.AiSettingsActivity::class.java))
       }
 
       override fun onThemeToggled() {

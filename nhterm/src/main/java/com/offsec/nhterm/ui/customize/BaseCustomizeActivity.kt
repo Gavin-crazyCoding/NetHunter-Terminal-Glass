@@ -27,8 +27,6 @@ open class BaseCustomizeActivity : AppCompatActivity() {
 
   fun initCustomizationComponent(layoutId: Int) {
     setContentView(layoutId)
-    // AI Agent 入口喵：任意页面都能唤起全局面板喵
-    window.decorView.post { com.offsec.nhterm.ai.AiEntry.attach(this) }
 
     val toolbar = findViewById<Toolbar>(R.id.custom_toolbar)
     setSupportActionBar(toolbar)

@@ -47,8 +47,6 @@ class BonusActivity : AppCompatActivity() {
       WindowManager.LayoutParams.FLAG_FULLSCREEN
     )
     setContentView(mLayout)
-    // AI Agent 入口喵：任意页面都能唤起全局面板喵
-    window.decorView.post { com.offsec.nhterm.ai.AiEntry.attach(this) }
   }
 
   override fun onAttachedToWindow() {

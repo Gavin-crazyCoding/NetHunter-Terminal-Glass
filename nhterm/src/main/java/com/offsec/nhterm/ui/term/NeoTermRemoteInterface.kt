@@ -156,8 +156,6 @@ class NeoTermRemoteInterface : AppCompatActivity(), ServiceConnection {
 
   private fun setupUserScriptView(filesToHandle: MutableList<String>, userScripts: List<UserScript>) {
     setContentView(R.layout.ui_user_script_list)
-    // AI Agent 入口喵：任意页面都能唤起全局面板喵
-    window.decorView.post { com.offsec.nhterm.ai.AiEntry.attach(this) }
     val filesList = findViewById<ListView>(R.id.user_script_file_list)
     val filesAdapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, filesToHandle)
     filesList.adapter = filesAdapter

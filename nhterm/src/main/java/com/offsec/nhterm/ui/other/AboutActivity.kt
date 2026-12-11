@@ -41,8 +41,6 @@ class AboutActivity : AppCompatActivity() {
     // 浮在底层玻璃上喵
     runCatching { com.offsec.nhterm.tools.GlassStyle.install(this) }
     setContentView(R.layout.ui_about)
-    // AI Agent 入口喵：任意页面都能唤起全局面板喵
-    window.decorView.post { com.offsec.nhterm.ai.AiEntry.attach(this) }
     setSupportActionBar(findViewById(R.id.about_toolbar))
     supportActionBar?.setDisplayHomeAsUpEnabled(true)
 

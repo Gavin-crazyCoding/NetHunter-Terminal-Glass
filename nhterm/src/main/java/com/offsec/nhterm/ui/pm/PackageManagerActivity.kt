@@ -46,8 +46,6 @@ class PackageManagerActivity : AppCompatActivity(), SearchView.OnQueryTextListen
     // 浮在底层玻璃上喵
     runCatching { com.offsec.nhterm.tools.GlassStyle.install(this) }
     setContentView(R.layout.ui_pm_single_tab)
-    // AI Agent 入口喵：任意页面都能唤起全局面板喵
-    window.decorView.post { com.offsec.nhterm.ai.AiEntry.attach(this) }
     val toolbar = findViewById<Toolbar>(R.id.pm_toolbar)
     setSupportActionBar(toolbar)
     supportActionBar?.setDisplayHomeAsUpEnabled(true)

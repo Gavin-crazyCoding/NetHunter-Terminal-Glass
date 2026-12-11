@@ -21,11 +21,34 @@ object AiOverlayHost {
   private var currentActivity: Activity? = null
 
   /** Activity 在 onResume 时调喵 */
+  /**
+   * Activity 在 onResume 时调喵。
+   *
+   * 这里顺手**确保悬浮球已经挂上** —— 固定按钮去掉之后，
+   * 这个可拖动的球是唯一入口，不能等用户点什么才出现喵。
+   */
   fun bind(activity: Activity) {
     currentActivity = activity
-    overlay?.navigate = { cls -> openClass(activity, cls) }
-    // 每次页面切换都刷新对话框用的 Activity，避免拿到已销毁的旧 Activity 喵
-    overlay?.activityProvider = { currentActivity }
+    diag("bind: ${activity.javaClass.simpleName}")
+
+    val existing = overlay
+    if (existing != null) {
+      existing.navigate = { cls -> openClass(activity, cls) }
+      // 每次页面切换都刷新对话框用的 Activity，避免拿到已销毁的旧 Activity 喵
+      existing.activityProvider = { currentActivity }
+      // 球可能被 hide 过，补回来喵
+      existing.ensureBall()
+      return
+    }
+
+    // 首次进入：直接建球喵
+    overlay = AiAssistantOverlay(activity.applicationContext).apply {
+      navigate = { cls -> openClass(activity, cls) }
+      activityProvider = { currentActivity }
+      runCatching { showBall() }
+        .onFailure { diag("showBall failed: ${it.message}") }
+      diag("ball created")
+    }
   }
 
   /** Activity 在 onPause 时调喵 */
@@ -44,6 +67,7 @@ object AiOverlayHost {
       overlay = AiAssistantOverlay(activity.applicationContext).apply {
         navigate = { cls -> openClass(activity, cls) }
         activityProvider = { currentActivity }
+        // 可拖动的悬浮球 —— 这是唯一入口喵
         showBall()
       }
     }
@@ -57,6 +81,7 @@ object AiOverlayHost {
       overlay = AiAssistantOverlay(activity.applicationContext).apply {
         navigate = { cls -> openClass(activity, cls) }
         activityProvider = { currentActivity }
+        // 可拖动的悬浮球 —— 这是唯一入口喵
         showBall()
       }
     }
@@ -73,6 +98,17 @@ object AiOverlayHost {
     overlay?.closePanel()
     overlay?.hideBall()
     overlay = null
+  }
+
+  /** 诊断日志（写 App 私有目录，方便排查）喵 */
+  private fun diag(msg: String) {
+    runCatching {
+      val ctx = currentActivity ?: return@runCatching
+      java.io.File(ctx.filesDir, "ai_overlay.log").appendText(
+        "${System.currentTimeMillis()} $msg\n"
+      )
+    }
+    android.util.Log.i("AiOverlayHost", msg)
   }
 
   /** 当前是否展开喵 */

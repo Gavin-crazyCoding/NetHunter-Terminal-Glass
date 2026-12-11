@@ -215,6 +215,20 @@
       android:textColor="@color/glass_on_surface"
       android:textSize="12sp"/>
 
+    <!-- AI 设置入口喵：和「背景设置」并排，不额外占屏幕喵 -->
+    <TextView
+      android:id="@+id/tool_panel_ai_settings"
+      android:layout_width="wrap_content"
+      android:layout_height="34dp"
+      android:layout_marginStart="8dp"
+      android:background="@drawable/bg_chip_unselected"
+      android:gravity="center"
+      android:paddingStart="14dp"
+      android:paddingEnd="14dp"
+      android:text="@string/ai_settings_title"
+      android:textColor="@color/glass_on_surface"
+      android:textSize="12sp"/>
+
   </LinearLayout>
 
 </LinearLayout>

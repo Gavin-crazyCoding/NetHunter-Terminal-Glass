@@ -15,8 +15,6 @@ import com.offsec.nhterm.tools.ThemeManager
 class QrSpoofActivity : AppCompatActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
-    // AI Agent 入口喵：任意页面都能唤起全局面板喵
-    window.decorView.post { com.offsec.nhterm.ai.AiEntry.attach(this) }
     if (ThemeManager.isGlass()) {
       setTheme(R.style.AppTheme_Glass_NoActionBar)
       GlassStyle.enableBackgroundBlur(this)
