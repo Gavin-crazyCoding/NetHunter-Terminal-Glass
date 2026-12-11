@@ -216,6 +216,16 @@ class AiSettingsActivity : AppCompatActivity() {
       else getString(R.string.ai_settings_not_ready)
     )))
 
+    // ==================== 版本信息喵 ====================
+    val ver = runCatching {
+      packageManager.getPackageInfo(packageName, 0).versionName
+    }.getOrDefault("?")
+    c.addView(GlassUi.spaced(this, GlassUi.note(
+      this, getString(R.string.ai_settings_version, ver))))
+    c.addView(GlassUi.spaced(this, GlassUi.buttonGhost(this, getString(R.string.ai_settings_check_update)) {
+      checkUpdate()
+    }))
+
     setContentView(page.root)
   }
 
@@ -251,6 +261,40 @@ class AiSettingsActivity : AppCompatActivity() {
       onChange(on)
     }
     return row
+  }
+
+  /** 检查新版本喵 */
+  private fun checkUpdate() {
+    com.offsec.nhterm.utils.AppUpdateChecker.checkForUpdate(
+      this,
+      object : com.offsec.nhterm.utils.AppUpdateChecker.UpdateCheckListener {
+        override fun onUpdateAvailable(
+          latestVersion: String,
+          downloadUrl: String,
+          releaseNotes: String,
+          detailsUrl: String?,
+        ) {
+          runOnUiThread {
+            androidx.appcompat.app.AlertDialog.Builder(this@AiSettingsActivity)
+              .setTitle(getString(R.string.ai_settings_update_found, latestVersion))
+              .setMessage(releaseNotes.take(600))
+              .setPositiveButton(getString(R.string.ai_settings_download)) { _, _ ->
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(downloadUrl))) }
+              }
+              .setNegativeButton(getString(R.string.ai_settings_cancel), null)
+              .show()
+          }
+        }
+
+        override fun onNoUpdateAvailable() {
+          runOnUiThread { toast(getString(R.string.ai_settings_up_to_date)) }
+        }
+
+        override fun onError(errorMessage: String) {
+          runOnUiThread { toast(getString(R.string.ai_settings_update_failed, errorMessage.take(60))) }
+        }
+      }
+    )
   }
 
   /** 测一次连通性喵 */

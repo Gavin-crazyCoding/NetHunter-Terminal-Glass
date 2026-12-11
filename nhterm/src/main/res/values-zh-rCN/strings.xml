@@ -224,4 +224,11 @@
   <string name="ai_promo_title">WhiteGavin · 统一模型路由</string>
   <string name="ai_promo_body">一枚密钥，43 家提供方，634 个模型。OpenAI + Anthropic 双协议，auto 智能路由自动择优、故障自动换路。注册 pro.cowmc.net 即领 sk-cp- 密钥，1 亿 Token 全体共享。</string>
   <string name="ai_promo_open">打开 pro.cowmc.net</string>
+  <string name="ai_settings_version">版本 %1$s</string>
+  <string name="ai_settings_check_update">检查更新</string>
+  <string name="ai_settings_update_found">发现新版本 %1$s</string>
+  <string name="ai_settings_download">下载</string>
+  <string name="ai_settings_cancel">取消</string>
+  <string name="ai_settings_up_to_date">已是最新版本</string>
+  <string name="ai_settings_update_failed">检查失败：%1$s</string>
 </resources>

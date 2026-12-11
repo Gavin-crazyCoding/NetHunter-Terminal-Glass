@@ -796,4 +796,11 @@
   <string name="ai_promo_title">WhiteGavin · Unified LLM Router</string>
   <string name="ai_promo_body">One key, 43 providers, 634 models. OpenAI + Anthropic dual protocol, smart `auto` routing with automatic failover. Register at pro.cowmc.net to get an sk-cp- key — free tier shares a 100M token pool.</string>
   <string name="ai_promo_open">Open pro.cowmc.net</string>
+  <string name="ai_settings_version">Version %1$s</string>
+  <string name="ai_settings_check_update">Check for updates</string>
+  <string name="ai_settings_update_found">Version %1$s available</string>
+  <string name="ai_settings_download">Download</string>
+  <string name="ai_settings_cancel">Cancel</string>
+  <string name="ai_settings_up_to_date">Already up to date</string>
+  <string name="ai_settings_update_failed">Update check failed: %1$s</string>
 </resources>
