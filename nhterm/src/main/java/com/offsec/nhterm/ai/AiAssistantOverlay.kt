@@ -52,12 +52,24 @@ class AiAssistantOverlay(private val context: Context) {
   /** 当前会话标题喵 */
   private var currentTitle: String = ""
 
+  /** 会话代次：切会话时自增，让旧会话的异步回调失效喵 */
+  private var generation = 0
+
   /** 当前是否展开喵 */
   var isOpen = false
     private set
 
   /** 由宿主注入：打开某个页面喵 */
   var navigate: ((String) -> Boolean)? = null
+
+  /** 由宿主注入：当前 Activity —— 对话框必须用 Activity Context，否则 BadTokenException 喵 */
+  var activityProvider: (() -> android.app.Activity?)? = null
+
+  /**
+   * 安全拿到对话框用的 Context 喵。
+   * Overlay 自身持有的是 Application Context，不能直接弹窗喵。
+   */
+  private fun dialogContext(): android.app.Activity? = activityProvider?.invoke()
 
   // ==================== 悬浮球喵 ====================
 
@@ -284,6 +296,7 @@ class AiAssistantOverlay(private val context: Context) {
 
   /** 载入一个会话喵 */
   private fun loadSession(id: String) {
+    generation++
     currentSessionId = id
     currentTitle = AiSessionStore.list(context)
       .firstOrNull { it["id"] == id }?.get("title")?.toString() ?: "会话"
@@ -298,13 +311,24 @@ class AiAssistantOverlay(private val context: Context) {
     if (history.length() == 0) {
       showWelcomeIfNeeded()
     } else {
-      // 回放对话历史喵
+      // 回放对话历史喵。
+      // 关键：跳过「坏消息」—— 旧版本可能存过 content 为 "null" 字符串的条目，
+      // 或同一轮 assistant 被存了两遍喵。这里做一次清洗喵。
+      val seenAssistantText = HashSet<String>()
       for (i in 0 until history.length()) {
         val m = history.optJSONObject(i) ?: continue
         when (m.optString("role")) {
-          "user" -> appendBubble(m.optString("content"), fromUser = true)
-          "assistant" -> if (m.optString("content").isNotBlank()) {
-            appendBubble(m.optString("content"), fromUser = false)
+          "user" -> {
+            val t = m.optString("content", "")
+            if (t.isNotBlank() && t != "null") appendBubble(t, fromUser = true)
+          }
+          "assistant" -> {
+            // 只显示真正的回答：跳过带 tool_calls 的中间轮（那是给模型的指令，不是给用户的话）喵
+            val hasTools = m.has("tool_calls") && m.optJSONArray("tool_calls")?.length()?.let { it > 0 } == true
+            val t = m.optString("content", "")
+            if (!hasTools && t.isNotBlank() && t != "null" && seenAssistantText.add(t)) {
+              appendBubble(t, fromUser = false)
+            }
           }
           // system / tool 消息不显示喵
         }
@@ -315,6 +339,7 @@ class AiAssistantOverlay(private val context: Context) {
 
   /** 新建会话喵 */
   private fun newChat(silent: Boolean = false) {
+    generation++
     currentSessionId = AiSessionStore.create(context)
     currentTitle = "新会话"
     ensureAgent()
@@ -336,7 +361,8 @@ class AiAssistantOverlay(private val context: Context) {
       "$t  ($n)"
     }.toTypedArray()
 
-    val builder = android.app.AlertDialog.Builder(context)
+    val act = dialogContext() ?: return
+    val builder = android.app.AlertDialog.Builder(act)
       .setTitle("会话列表")
     if (labels.isEmpty()) {
       builder.setMessage("还没有会话喵")
@@ -358,7 +384,8 @@ class AiAssistantOverlay(private val context: Context) {
       setText(currentTitle)
       setSingleLine(true)
     }
-    android.app.AlertDialog.Builder(context)
+    val act = dialogContext() ?: return
+    android.app.AlertDialog.Builder(act)
       .setTitle("重命名会话")
       .setView(et)
       .setPositiveButton("保存") { _, _ ->
@@ -388,8 +415,12 @@ class AiAssistantOverlay(private val context: Context) {
     if (agent == null) {
       agent = AiAgent(context, executor!!)
       agent?.onHistoryChanged = { h ->
-        if (currentSessionId.isNotBlank()) {
-          AiSessionStore.save(context, currentSessionId, currentTitle, h)
+        // 用代次保护：切会话后，旧会话的异步保存不能写进新会话喵
+        val saveGen = generation
+        val sessionId = currentSessionId
+        val title = currentTitle
+        if (sessionId.isNotBlank() && saveGen == generation) {
+          AiSessionStore.save(context, sessionId, title, h)
         }
       }
     }
@@ -441,24 +472,29 @@ class AiAssistantOverlay(private val context: Context) {
 
     val bubble = appendBubble("", fromUser = false)
     val sb = StringBuilder()
+    val myGen = generation
 
     agent!!.send(text, object : AiAgent.Listener {
       override fun onText(t: String) {
+        if (myGen != generation) return
         sb.append(t)
         bubble.text = sb.toString()
         scrollToBottom()
       }
 
       override fun onToolStart(name: String, argsJson: String) {
+        if (myGen != generation) return
         statusLine.text = "${AiDesign.Symbol.BUSY} 调用 $name"
         scrollToBottom()
       }
 
       override fun onToolEnd(name: String, ok: Boolean, resultPreview: String) {
+        if (myGen != generation) return
         statusLine.text = (if (ok) AiDesign.Symbol.ON else AiDesign.Symbol.OFF) + " $name " + if (ok) AiDesign.LABEL_DONE else AiDesign.LABEL_FAILED
       }
 
       override fun onDone(fullText: String) {
+        if (myGen != generation) return
         statusLine.text = ""
         if (fullText.isBlank() && sb.isEmpty()) {
           bubble.text = context.getString(com.offsec.nhterm.R.string.ai_empty_reply)
@@ -467,6 +503,7 @@ class AiAssistantOverlay(private val context: Context) {
       }
 
       override fun onError(message: String) {
+        if (myGen != generation) return
         statusLine.text = ""
         bubble.text = message
         bubble.setTextColor(Color.parseColor(AiDesign.STATUS_WARN))
@@ -484,6 +521,7 @@ class AiAssistantOverlay(private val context: Context) {
       }
 
       override fun onNeedConfirm(question: String, onYes: () -> Unit, onNo: () -> Unit) {
+        if (myGen != generation) return
         statusLine.text = ""
         appendBubble(question, fromUser = false)
         val row = LinearLayout(context).apply {

@@ -24,6 +24,8 @@ object AiOverlayHost {
   fun bind(activity: Activity) {
     currentActivity = activity
     overlay?.navigate = { cls -> openClass(activity, cls) }
+    // 每次页面切换都刷新对话框用的 Activity，避免拿到已销毁的旧 Activity 喵
+    overlay?.activityProvider = { currentActivity }
   }
 
   /** Activity 在 onPause 时调喵 */
@@ -41,6 +43,7 @@ object AiOverlayHost {
     if (overlay == null) {
       overlay = AiAssistantOverlay(activity.applicationContext).apply {
         navigate = { cls -> openClass(activity, cls) }
+        activityProvider = { currentActivity }
         showBall()
       }
     }
@@ -53,6 +56,7 @@ object AiOverlayHost {
     if (overlay == null) {
       overlay = AiAssistantOverlay(activity.applicationContext).apply {
         navigate = { cls -> openClass(activity, cls) }
+        activityProvider = { currentActivity }
         showBall()
       }
     }

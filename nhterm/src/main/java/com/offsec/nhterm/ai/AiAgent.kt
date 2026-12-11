@@ -117,16 +117,23 @@ class AiAgent(
       tools,
       object : AIClient.ChatCallback {
         override fun onSuccess(result: AIClient.ChatResult) {
-          // 把 assistant 消息原样记进历史（工具调用必须带 tool_calls 字段）喵
-          runCatching { history.put(result.assistantMessage) }
+          // 把 assistant 消息原样记进历史（工具调用必须带 tool_calls 字段）喵。
+          // 注意：**只记这一条**，不要再额外 put 一份最终回复 ——
+          // 否则回放时同一句回答会显示两遍喵。
+          // 另外 content 为 null 时 optString 会返回 ""，绝不能存成 "null" 字符串喵。
+          val stored = JSONObject()
+          val keys = result.assistantMessage.keys()
+          while (keys.hasNext()) {
+            val k = keys.next()
+            val v = result.assistantMessage.opt(k)
+            // 显式把 JSONObject.NULL 转成空字符串喵
+            stored.put(k, if (v == JSONObject.NULL) "" else v)
+          }
+          runCatching { history.put(stored) }
 
           if (!result.hasToolCalls()) {
-            // 没有工具调用 = 这一轮结束了喵
+            // 没有工具调用 = 这一轮结束了喵；assistant 消息已经存过了喵
             val text = result.content
-            // 把最终回复也存进历史，下次打开会话能看到喵
-            runCatching {
-              history.put(JSONObject().put("role", "assistant").put("content", text))
-            }
             onHistoryChanged?.invoke(history)
             if (text.isNotBlank()) listener.onText(text)
             listener.onDone(text)
