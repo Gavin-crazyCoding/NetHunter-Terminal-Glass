@@ -1,0 +1,457 @@
+package com.offsec.nhterm.utils
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import androidx.core.content.FileProvider
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.Executors
+
+/**
+ * 远程 Release 检查与自动更新喵。
+ *
+ * 两套机制并存喵：
+ *   1. **官网 JSON** —— 原有的 `xheishou.com/update/latest_version_nhterm.json`，
+ *      由 [AppUpdateChecker] 负责，保持不变喵。
+ *   2. **GitHub Release** —— 本模块，直接读仓库的 releases API，
+ *      能拿到版本号、说明、APK 直链，支持**自动下载并拉起安装器**喵。
+ *
+ * 为什么要两套喵：
+ *   官网 JSON 是手动维护的、可控；
+ *   GitHub Release 是自动发布流程产出的、永远是最新的喵。
+ *   两个都查，哪个版本新用哪个喵。
+ */
+object RemoteUpdater {
+
+  /** 仓库坐标喵 */
+  private const val OWNER = "Gavin-crazyCoding"
+  private const val REPO = "NetHunter-Terminal-Glass"
+
+  /** 查最新 release 的接口喵 */
+  private const val API = "https://api.github.com/repos/$OWNER/$REPO/releases/latest"
+
+  /** 备用：走官网镜像（防 API 限频）喵 */
+  private const val MIRROR = "https://xheishou.com/update/latest_version_nhterm.json"
+
+  private val executor = Executors.newSingleThreadExecutor()
+  private val main = Handler(Looper.getMainLooper())
+
+  /** 一条 release 信息喵 */
+  data class ReleaseInfo(
+    val version: String,
+    val tagName: String,
+    /** APK 直链（优先 release 版）喵 */
+    val apkUrl: String?,
+    val apkName: String?,
+    val apkSize: Long,
+    val notes: String,
+    val pageUrl: String,
+  )
+
+  /** 回调喵 */
+  interface Listener {
+    /** 检查开始喵 */
+    fun onChecking() {}
+    /** 发现新版本喵 */
+    fun onFound(info: ReleaseInfo)
+    /** 已是最新喵 */
+    fun onUpToDate(current: String) {}
+    /** 出错喵 */
+    fun onError(message: String) {}
+  }
+
+  /** 下载进度回调喵 */
+  interface DownloadListener {
+    fun onProgress(bytes: Long, total: Long)
+    fun onDone(file: File)
+    fun onError(message: String)
+  }
+
+  /**
+   * 检查 GitHub 上有没有比当前更新的 release 喵。
+   */
+  fun check(context: Context, listener: Listener) {
+    listener.onChecking()
+    executor.execute {
+      val current = runCatching {
+        context.packageManager.getPackageInfo(context.packageName, 0).versionName
+      }.getOrDefault("0").removePrefix("v")
+
+      // 检查顺序喵：
+      //   1. **官网服务器优先** —— 快、无认证、无限频，主路径喵
+      //   2. GitHub Release 兜底 —— 官网没配或没跟上时才查，慢且有限频喵
+      //   3. releases/latest 重定向 —— GitHub API 被限频时的最后一招喵
+      var info = tryMirror()
+      if (info == null) info = tryGithub()
+      if (info == null) info = tryLatestRedirect()
+
+      if (info == null) {
+        post { listener.onError("无法连接更新服务器") }
+        return@execute
+      }
+
+      if (isNewer(current, info.version)) {
+        // 官网只报了版本号、没给 APK 直链时，用 GitHub 的约定路径兜底喵
+        val finalInfo = if (info.apkUrl.isNullOrBlank()) {
+          val v = info.version
+          val tag = info.tagName.ifBlank { "v$v" }
+          val names = listOf(
+            "nhterm-glass-$v-release.apk",
+            "nhterm-glass-$tag-release.apk",
+            "nhterm-release.apk",
+          )
+          var url: String? = null
+          var nm: String? = null
+          for (n in names) {
+            val probe = "https://github.com/$OWNER/$REPO/releases/download/$tag/$n"
+            if (headOk(probe)) { url = probe; nm = n; break }
+          }
+          info.copy(
+            apkUrl = url,
+            apkName = nm ?: info.apkName,
+            pageUrl = info.pageUrl.ifBlank {
+              "https://github.com/$OWNER/$REPO/releases/tag/$tag"
+            },
+          )
+        } else info
+        post { listener.onFound(finalInfo) }
+      } else {
+        post { listener.onUpToDate(current) }
+      }
+    }
+  }
+
+  /**
+   * 下载 APK 并拉起系统安装器喵。
+   *
+   * 为什么要这样喵：
+   *   Android 7+ 不能直接 `startActivity(ACTION_VIEW file://...)`，
+   *   必须用 FileProvider 给出 content:// URI 喵。
+   *   Android 8+ 还要求用户先授予「安装未知应用」权限喵。
+   */
+  fun downloadAndInstall(
+    activity: Activity,
+    info: ReleaseInfo,
+    listener: DownloadListener,
+  ) {
+    val url = info.apkUrl ?: run {
+      listener.onError("这个 release 没有 APK 附件")
+      return
+    }
+
+    // 先检查「安装未知应用」权限喵
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      if (!activity.packageManager.canRequestPackageInstalls()) {
+        runCatching {
+          activity.startActivity(
+            Intent(
+              Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+              Uri.parse("package:${activity.packageName}"),
+            )
+          )
+        }
+        listener.onError("请先允许「安装未知应用」，再点一次更新")
+        return
+      }
+    }
+
+    executor.execute {
+      try {
+        val dir = File(activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: activity.cacheDir, "updates")
+        dir.mkdirs()
+        val target = File(dir, info.apkName ?: "nhterm-${info.version}.apk")
+        // 已有完整文件就复用喵
+        if (target.exists() && info.apkSize > 0 && target.length() == info.apkSize) {
+          post { listener.onDone(target) }
+          install(activity, target)
+          return@execute
+        }
+
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+          connectTimeout = 20000
+          readTimeout = 60000
+          instanceFollowRedirects = true
+          setRequestProperty("Accept", "application/octet-stream")
+        }
+        conn.connect()
+        if (conn.responseCode !in 200..299) {
+          post { listener.onError("下载失败：HTTP ${conn.responseCode}") }
+          return@execute
+        }
+
+        // 总长优先用响应头的，其次用 API 给的，都可能为 0（未知）喵
+        val total = conn.contentLengthLong.takeIf { it > 0 }
+          ?: info.apkSize.takeIf { it > 0 } ?: 0L
+        var done = 0L
+        var lastReport = 0L
+
+        conn.inputStream.use { input ->
+          FileOutputStream(target).use { output ->
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+              val n = input.read(buf)
+              if (n <= 0) break
+              output.write(buf, 0, n)
+              done += n
+              val now = System.currentTimeMillis()
+              if (now - lastReport > 300) {
+                lastReport = now
+                val d = done
+                post { listener.onProgress(d, total) }
+              }
+            }
+          }
+        }
+        conn.disconnect()
+
+        post {
+          listener.onProgress(done, done)
+          listener.onDone(target)
+        }
+        install(activity, target)
+      } catch (t: Throwable) {
+        post { listener.onError(t.message ?: t.toString()) }
+      }
+    }
+  }
+
+  /** 拉起系统安装器喵 */
+  private fun install(activity: Activity, apk: File) {
+    runCatching {
+      val uri = FileProvider.getUriForFile(
+        activity, "${activity.packageName}.fileprovider", apk,
+      )
+      val i = Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(uri, "application/vnd.android.package-archive")
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      }
+      activity.startActivity(i)
+    }.onFailure {
+      runCatching {
+        android.widget.Toast.makeText(
+          activity, "安装失败：${it.message}", android.widget.Toast.LENGTH_LONG,
+        ).show()
+      }
+    }
+  }
+
+  // ==================== 内部喵 ====================
+
+  /** GitHub API 取最新 release 喵 */
+  private fun tryGithub(): ReleaseInfo? = runCatching {
+    val conn = (URL(API).openConnection() as HttpURLConnection).apply {
+      connectTimeout = 12000
+      readTimeout = 12000
+      setRequestProperty("Accept", "application/vnd.github+json")
+      setRequestProperty("User-Agent", "nhterm-glass")
+    }
+    if (conn.responseCode != 200) return null
+    val body = conn.inputStream.bufferedReader().use { it.readText() }
+    conn.disconnect()
+
+    val o = JSONObject(body)
+    val tag = o.optString("tag_name", "")
+    // 版本号可能是 v2026.6.2 / 2026.6.2 / v2.1.0-glass 喵
+    val version = normalizeVersion(tag)
+    val notes = o.optString("body", "")
+    val page = o.optString("html_url", "")
+
+    // 从 assets 里挑 APK：优先 release，其次任意喵
+    var apkUrl: String? = null
+    var apkName: String? = null
+    var apkSize = 0L
+    val assets = o.optJSONArray("assets")
+    if (assets != null) {
+      val candidates = ArrayList<JSONObject>()
+      for (i in 0 until assets.length()) {
+        val a = assets.optJSONObject(i) ?: continue
+        val name = a.optString("name", "")
+        if (name.endsWith(".apk", ignoreCase = true)) candidates.add(a)
+      }
+      // 优先文件名含 release 的喵
+      val picked = candidates.firstOrNull { it.optString("name").contains("release", true) }
+        ?: candidates.firstOrNull()
+      if (picked != null) {
+        apkUrl = picked.optString("browser_download_url", null)
+        apkName = picked.optString("name", null)
+        apkSize = picked.optLong("size", 0L)
+      }
+    }
+
+    ReleaseInfo(version, tag, apkUrl, apkName, apkSize, notes, page)
+  }.getOrNull()
+
+  /**
+   * 走 `/releases/latest` 的重定向来拿 tag 喵。
+   *
+   * 为什么需要喵：
+   *   GitHub API 未认证时限频很狠（60 次/小时，共用出口 IP 很容易打满），
+   *   但 `releases/latest` 这个**网页**重定向不限频喵。
+   *   它会 302 到 `/releases/tag/<tag>`，从 Location 头就能读出版本号喵。
+   *   拿不到 assets 明细时，下载走约定路径 `<tag>/nhterm-glass-<ver>-release.apk`喵。
+   */
+  private fun tryLatestRedirect(): ReleaseInfo? = runCatching {
+    val pageUrl = "https://github.com/$OWNER/$REPO/releases/latest"
+    val conn = (URL(pageUrl).openConnection() as HttpURLConnection).apply {
+      connectTimeout = 12000
+      readTimeout = 12000
+      instanceFollowRedirects = false      // 关键：不要跟随，直接读 Location 喵
+      setRequestProperty("User-Agent", "Mozilla/5.0 nhterm-glass")
+    }
+    val code = conn.responseCode
+    val location = conn.getHeaderField("Location")
+    conn.disconnect()
+
+    if (code !in 300..399 || location.isNullOrBlank()) return null
+    // Location 形如 .../releases/tag/v2026.6.2 喵
+    val tag = location.substringAfterLast("/tag/", "").ifBlank { return null }
+    val version = normalizeVersion(tag)
+    if (version.isBlank()) return null
+
+    // 探测几种常见的资产命名（我们上传时用过的格式都列上）喵
+    val candidates = listOf(
+      "nhterm-glass-$version-release.apk",
+      "nhterm-glass-v$version-release.apk",
+      "nhterm-glass-$tag-release.apk",
+      "nhterm-release.apk",
+    )
+    var pickedUrl: String? = null
+    var pickedName: String? = null
+    for (name in candidates.distinct()) {
+      val probe = "https://github.com/$OWNER/$REPO/releases/download/$tag/$name"
+      if (headOk(probe)) {
+        pickedUrl = probe
+        pickedName = name
+        break
+      }
+    }
+
+    // 一个都没探到也别放弃 —— 用最可能的那个，下载时再兜底喵
+    ReleaseInfo(
+      version = version,
+      tagName = tag,
+      apkUrl = pickedUrl ?: "https://github.com/$OWNER/$REPO/releases/download/$tag/nhterm-glass-$version-release.apk",
+      apkName = pickedName ?: "nhterm-glass-$version-release.apk",
+      apkSize = 0L,
+      notes = "版本 $version",
+      pageUrl = "https://github.com/$OWNER/$REPO/releases/tag/$tag",
+    )
+  }.getOrNull()
+
+  /** 快速 HEAD 探测资产是否存在喵 */
+  private fun headOk(url: String): Boolean = runCatching {
+    val c = (URL(url).openConnection() as HttpURLConnection).apply {
+      requestMethod = "HEAD"
+      connectTimeout = 6000
+      readTimeout = 6000
+      instanceFollowRedirects = true
+      setRequestProperty("User-Agent", "Mozilla/5.0 nhterm-glass")
+    }
+    val code = c.responseCode
+    c.disconnect()
+    code in 200..299
+  }.getOrDefault(false)
+
+  /**
+   * 官网服务器查询喵（**主路径**）喵。
+   *
+   * 为什么放第一喵：
+   *   xheishou.com 是我们自己的服务器，响应快、无认证、无限频；
+   *   GitHub 在国内慢，且未认证 API 只有 60 次/小时，经常被限喵。
+   *
+   * 字段做宽松兼容喵 —— 下面这些键名写法都认：
+   *   版本：version / latestVersion / tag_name
+   *   直链：apk_url / downloadUrl
+   *   说明：notes / releaseNotes / changelog
+   *   页面：page_url / detailsUrl
+   */
+  private fun tryMirror(): ReleaseInfo? {
+    // 两个官网地址都试一下喵
+    val urls = listOf(MIRROR)
+    for (u in urls) {
+      val info = runCatching {
+        val conn = (URL(u).openConnection() as HttpURLConnection).apply {
+          connectTimeout = 6000
+          readTimeout = 6000
+          setRequestProperty("User-Agent", "nhterm-glass")
+        }
+        if (conn.responseCode != 200) {
+          conn.disconnect()
+          return@runCatching null
+        }
+        val body = conn.inputStream.bufferedReader().use { it.readText() }
+        conn.disconnect()
+        val o = JSONObject(body)
+
+        val ver = normalizeVersion(
+          o.optString("version").ifBlank { o.optString("latestVersion") }
+            .ifBlank { o.optString("tag_name") }
+        )
+        if (ver.isBlank()) return@runCatching null
+
+        val apk = o.optString("apk_url").ifBlank { o.optString("downloadUrl") }
+        val notes = o.optString("notes").ifBlank { o.optString("releaseNotes") }
+          .ifBlank { o.optString("changelog") }
+        val page = o.optString("page_url").ifBlank { o.optString("detailsUrl") }
+
+        ReleaseInfo(
+          version = ver,
+          tagName = o.optString("tag_name").ifBlank { "v$ver" },
+          apkUrl = apk.ifBlank { null },
+          apkName = o.optString("apk_name").ifBlank { "nhterm-glass-$ver-release.apk" },
+          apkSize = o.optLong("apk_size", 0L),
+          notes = notes,
+          pageUrl = page.ifBlank { "https://xheishou.com" },
+        )
+      }.getOrNull()
+      if (info != null) return info
+    }
+    return null
+  }
+
+  /**
+   * 把 tag 洗成可比较的版本号喵。
+   *
+   * 例喵：
+   *   `v2026.6.2`       -> `2026.6.2`
+   *   `v2.1.0-glass`    -> `2.1.0`
+   *   `2026121101`      -> `2026121101`
+   */
+  private fun normalizeVersion(raw: String): String {
+    var v = raw.trim().removePrefix("v").removePrefix("V")
+    // 去掉 -glass / -beta 这类后缀喵
+    val dash = v.indexOf('-')
+    if (dash > 0) v = v.substring(0, dash)
+    return v
+  }
+
+  /** 比较版本喵：latest 比 current 新就返回 true 喵 */
+  private fun isNewer(current: String, latest: String): Boolean {
+    if (latest.isBlank()) return false
+    val c = current.removePrefix("v").split('.')
+    val l = latest.split('.')
+    val n = maxOf(c.size, l.size)
+    for (i in 0 until n) {
+      val cv = c.getOrNull(i)?.toIntOrNull() ?: 0
+      val lv = l.getOrNull(i)?.toIntOrNull() ?: 0
+      if (lv > cv) return true
+      if (lv < cv) return false
+    }
+    return false
+  }
+
+  private fun post(block: () -> Unit) {
+    main.post(block)
+  }
+}

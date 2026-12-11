@@ -11,6 +11,7 @@
 
   <uses-permission android:name="android.permission.VIBRATE" />
   <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
   <uses-permission android:name="android.permission.INTERNET" />
   <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
     tools:ignore="ScopedStorage" />
@@ -323,7 +324,17 @@
       android:label="@string/ai_settings_title" />
     <activity android:name=".dolphy.ai.AiModuleActivity" android:exported="false" android:label="@string/dolphy_ai_module"/>
     <activity android:name=".dolphy.chat.DolphyChatActivity" android:exported="false" android:label="@string/dolphy_chat"/>
-  </application>
+  
+  <provider
+      android:name="androidx.core.content.FileProvider"
+      android:authorities="${applicationId}.fileprovider"
+      android:exported="false"
+      android:grantUriPermissions="true">
+      <meta-data
+          android:name="android.support.FILE_PROVIDER_PATHS"
+          android:resource="@xml/filepaths" />
+  </provider>
+</application>
 
 
   <uses-permission android:name="android.permission.BLUETOOTH_SCAN"/>

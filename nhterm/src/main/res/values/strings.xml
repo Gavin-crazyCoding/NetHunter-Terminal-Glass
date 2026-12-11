@@ -803,4 +803,14 @@
   <string name="ai_settings_cancel">Cancel</string>
   <string name="ai_settings_up_to_date">Already up to date</string>
   <string name="ai_settings_update_failed">Update check failed: %1$s</string>
+  <string name="ai_settings_checking">Checking for updates…</string>
+  <string name="ai_settings_apk_size">APK size: %1$d MB</string>
+  <string name="ai_settings_auto_update">Auto update</string>
+  <string name="ai_settings_view_release">Release page</string>
+  <string name="ai_settings_downloading">Downloading update</string>
+  <string name="ai_settings_starting">Starting…</string>
+  <string name="ai_settings_progress">%1$d / %2$d MB</string>
+  <string name="ai_settings_install_hint">Downloaded. Follow the installer to finish.</string>
+  <string name="ai_settings_download_failed">Download failed: %1$s</string>
+  <string name="ai_settings_fallback_official">Remote unreachable, checking official server…</string>
 </resources>

@@ -231,4 +231,14 @@
   <string name="ai_settings_cancel">取消</string>
   <string name="ai_settings_up_to_date">已是最新版本</string>
   <string name="ai_settings_update_failed">检查失败：%1$s</string>
+  <string name="ai_settings_checking">正在检查更新…</string>
+  <string name="ai_settings_apk_size">安装包大小：%1$d MB</string>
+  <string name="ai_settings_auto_update">自动更新</string>
+  <string name="ai_settings_view_release">查看发布页</string>
+  <string name="ai_settings_downloading">正在下载更新</string>
+  <string name="ai_settings_starting">准备中…</string>
+  <string name="ai_settings_progress">%1$d / %2$d MB</string>
+  <string name="ai_settings_install_hint">下载完成，请按安装器提示完成安装喵</string>
+  <string name="ai_settings_download_failed">下载失败：%1$s</string>
+  <string name="ai_settings_fallback_official">远程不可达，正在查官网服务器…</string>
 </resources>

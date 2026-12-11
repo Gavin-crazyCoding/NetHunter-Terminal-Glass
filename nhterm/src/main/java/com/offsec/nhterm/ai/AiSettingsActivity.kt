@@ -27,6 +27,9 @@ import com.offsec.nhterm.tools.ThemeManager
  */
 class AiSettingsActivity : AppCompatActivity() {
 
+  /** 更新状态提示行喵 */
+  private var updateStatus: TextView? = null
+
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     if (ThemeManager.isGlass()) {
@@ -225,6 +228,15 @@ class AiSettingsActivity : AppCompatActivity() {
     c.addView(GlassUi.spaced(this, GlassUi.buttonGhost(this, getString(R.string.ai_settings_check_update)) {
       checkUpdate()
     }))
+    // 状态行：检查中/已最新/失败都在这里显示，比 toast 可靠喵
+    updateStatus = TextView(this).apply {
+      text = ""
+      textSize = 12f
+      setTextColor(Color.parseColor(AiDesign.TEXT_SECOND))
+      gravity = Gravity.CENTER
+      setPadding(0, GlassUi.dp(this@AiSettingsActivity, AiDesign.SPACE_SM), 0, 0)
+    }
+    c.addView(updateStatus)
 
     setContentView(page.root)
   }
@@ -263,8 +275,108 @@ class AiSettingsActivity : AppCompatActivity() {
     return row
   }
 
-  /** 检查新版本喵 */
+  /**
+   * 检查更新喵。
+   *
+   * 两条路都走喵：
+   *   1. 先查 GitHub Release —— 能拿到最新 APK 直链，支持**自动下载安装**喵
+   *   2. GitHub 不通时回落官网 JSON —— 原有机制保持不变喵
+   */
   private fun checkUpdate() {
+    setUpdateStatus(getString(R.string.ai_settings_checking), AiDesign.TEXT_SECOND)
+
+    com.offsec.nhterm.utils.RemoteUpdater.check(
+      this,
+      object : com.offsec.nhterm.utils.RemoteUpdater.Listener {
+        override fun onFound(info: com.offsec.nhterm.utils.RemoteUpdater.ReleaseInfo) {
+          showRemoteUpdate(info)
+        }
+
+        override fun onUpToDate(current: String) {
+          setUpdateStatus(getString(R.string.ai_settings_up_to_date), AiDesign.STATUS_OK)
+        }
+
+        override fun onError(message: String) {
+          // 远程都不通 —— 回落官网机制喵
+          setUpdateStatus(getString(R.string.ai_settings_fallback_official), AiDesign.TEXT_SECOND)
+          checkOfficialSite()
+        }
+      }
+    )
+  }
+
+  /** 发现远程新版，弹自动更新对话框喵 */
+  private fun showRemoteUpdate(info: com.offsec.nhterm.utils.RemoteUpdater.ReleaseInfo) {
+    val hasApk = !info.apkUrl.isNullOrBlank()
+    val msg = buildString {
+      appendLine(info.notes.take(800))
+      if (hasApk && info.apkSize > 0) {
+        appendLine()
+        appendLine(getString(R.string.ai_settings_apk_size, info.apkSize / 1024 / 1024))
+      }
+    }
+
+    androidx.appcompat.app.AlertDialog.Builder(this)
+      .setTitle(getString(R.string.ai_settings_update_found, info.version))
+      .setMessage(msg)
+      .setPositiveButton(
+        getString(if (hasApk) R.string.ai_settings_auto_update else R.string.ai_settings_download)
+      ) { _, _ ->
+        if (hasApk) startAutoUpdate(info)
+        else runCatching {
+          startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.pageUrl)))
+        }
+      }
+      .setNeutralButton(getString(R.string.ai_settings_view_release)) { _, _ ->
+        runCatching {
+          startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.pageUrl)))
+        }
+      }
+      .setNegativeButton(getString(R.string.ai_settings_cancel), null)
+      .show()
+  }
+
+  /** 自动下载并拉起安装器喵 */
+  private fun startAutoUpdate(info: com.offsec.nhterm.utils.RemoteUpdater.ReleaseInfo) {
+    val progress = android.app.ProgressDialog(this).apply {
+      setTitle(getString(R.string.ai_settings_downloading))
+      setMessage(getString(R.string.ai_settings_starting))
+      setProgressStyle(android.app.ProgressDialog.STYLE_HORIZONTAL)
+      max = 100
+      setCancelable(false)
+      show()
+    }
+
+    com.offsec.nhterm.utils.RemoteUpdater.downloadAndInstall(
+      this, info,
+      object : com.offsec.nhterm.utils.RemoteUpdater.DownloadListener {
+        override fun onProgress(bytes: Long, total: Long) {
+          if (total > 0) {
+            progress.progress = ((bytes * 100) / total).toInt().coerceIn(0, 100)
+            progress.setMessage(
+              getString(
+                R.string.ai_settings_progress,
+                bytes / 1024 / 1024, total / 1024 / 1024,
+              )
+            )
+          }
+        }
+
+        override fun onDone(file: java.io.File) {
+          progress.dismiss()
+          toast(getString(R.string.ai_settings_install_hint))
+        }
+
+        override fun onError(message: String) {
+          progress.dismiss()
+          toast(getString(R.string.ai_settings_download_failed, message.take(80)))
+        }
+      }
+    )
+  }
+
+  /** 原有的官网 JSON 检查喵（保持不变）喵 */
+  private fun checkOfficialSite() {
     com.offsec.nhterm.utils.AppUpdateChecker.checkForUpdate(
       this,
       object : com.offsec.nhterm.utils.AppUpdateChecker.UpdateCheckListener {
@@ -287,14 +399,29 @@ class AiSettingsActivity : AppCompatActivity() {
         }
 
         override fun onNoUpdateAvailable() {
-          runOnUiThread { toast(getString(R.string.ai_settings_up_to_date)) }
+          runOnUiThread {
+            setUpdateStatus(getString(R.string.ai_settings_up_to_date), AiDesign.STATUS_OK)
+          }
         }
 
         override fun onError(errorMessage: String) {
-          runOnUiThread { toast(getString(R.string.ai_settings_update_failed, errorMessage.take(60))) }
+          runOnUiThread {
+            setUpdateStatus(
+              getString(R.string.ai_settings_update_failed, errorMessage.take(60)),
+              AiDesign.STATUS_ERR,
+            )
+          }
         }
       }
     )
+  }
+
+  /** 更新状态行喵 */
+  private fun setUpdateStatus(text: String, color: String) {
+    runOnUiThread {
+      updateStatus?.text = text
+      updateStatus?.setTextColor(Color.parseColor(color))
+    }
   }
 
   /** 测一次连通性喵 */
