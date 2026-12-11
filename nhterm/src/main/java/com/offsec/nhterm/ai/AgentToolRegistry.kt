@@ -240,6 +240,159 @@ object AgentToolRegistry {
         "当用户问「怎么配 AI」「密钥填哪」「换个模型」时用 —— 会直接跳到设置界面。",
       group = Group.SYSTEM,
     ),
+
+    // ==================== 会话搜索与历史扩展喵 ====================
+    Tool(
+      name = "ai_session_list",
+      description = "列出本 AI Agent 的所有对话会话（标题、消息数、更新时间）。" +
+        "用户问「我们聊过什么」「有几种会话」时用。",
+      group = Group.SYSTEM,
+    ),
+
+    // ==================== chroot 备份/恢复喵 ====================
+    Tool(
+      name = "chroot_backup",
+      description = "备份整个 Kali chroot 成 tar.xz 压缩包到 /sdcard。用户说「备份 Kali」「保存快照」时用。" +
+        "注意：chroot 可能很大，备份会花几分钟。",
+      group = Group.CHROOT,
+    ),
+    Tool(
+      name = "chroot_find",
+      description = "查找设备上所有可能的 Kali chroot 目录。用户说「我的 Kali 在哪」「找不到 chroot」时用。",
+      group = Group.CHROOT,
+    ),
+
+    // ==================== 进程与网络喵 ====================
+    Tool(
+      name = "ps_list",
+      description = "列出 chroot 里正在运行的进程（top N）。用户问「有什么在跑」「占内存的是什么」时用。",
+      params = listOf(
+        Param("limit", ParamType.INTEGER, "最多列几个，默认 20", required = false, default = "20"),
+      ),
+      group = Group.SYSTEM,
+    ),
+    Tool(
+      name = "net_connections",
+      description = "列出当前的网络连接（ss -tunap）。用户问「开了哪些端口」「有谁连着我」时用。",
+      group = Group.SYSTEM,
+    ),
+    Tool(
+      name = "net_ping",
+      description = "ping 一个主机测延迟。用户说「测下延迟」「网络通不通」时用。",
+      params = listOf(
+        Param("host", ParamType.STRING, "主机地址，例如 1.1.1.1 或 google.com"),
+        Param("count", ParamType.INTEGER, "发几个包，默认 3", required = false, default = "3"),
+      ),
+      group = Group.SYSTEM,
+    ),
+    Tool(
+      name = "net_request",
+      description = "用 curl 请求一个 URL 并返回响应。用户说「访问这个网址」「查下这个 API」时用。",
+      params = listOf(
+        Param("url", ParamType.STRING, "要请求的 URL"),
+        Param("method", ParamType.STRING, "HTTP 方法，默认 GET", required = false, default = "GET"),
+      ),
+      group = Group.SYSTEM,
+    ),
+
+    // ==================== 系统操作喵 ====================
+    Tool(
+      name = "sys_reboot",
+      description = "重启 chroot 里的服务环境（杀掉所有 chroot 进程再重新挂载）。" +
+        "用户说「重启 Kali」「重置环境」时用。这是破坏性操作，会中断所有会话。",
+      group = Group.SYSTEM,
+    ),
+    Tool(
+      name = "clipboard_read",
+      description = "读取手机剪贴板的内容。用户说「复制的那段是什么」「读下剪贴板」时用。",
+      group = Group.SYSTEM,
+    ),
+    Tool(
+      name = "clipboard_write",
+      description = "往手机剪贴板写入文本。用户说「复制这个」「帮我复制」时用。",
+      params = listOf(
+        Param("text", ParamType.STRING, "要写入剪贴板的文本"),
+      ),
+      group = Group.SYSTEM,
+    ),
+    Tool(
+      name = "speak",
+      description = "用系统 TTS 朗读一段文字。用户说「念出来」「读给我听」时用。",
+      params = listOf(
+        Param("text", ParamType.STRING, "要朗读的文字"),
+      ),
+      group = Group.SYSTEM,
+    ),
+    Tool(
+      name = "notify",
+      description = "发一条系统通知。用户说「提醒我」「发个通知」时用。",
+      params = listOf(
+        Param("title", ParamType.STRING, "通知标题"),
+        Param("message", ParamType.STRING, "通知内容"),
+      ),
+      group = Group.SYSTEM,
+    ),
+    Tool(
+      name = "share_text",
+      description = "调用系统分享把一段文本发出去。用户说「分享这段」时用。",
+      params = listOf(
+        Param("text", ParamType.STRING, "要分享的文本"),
+      ),
+      group = Group.SYSTEM,
+    ),
+    Tool(
+      name = "open_url",
+      description = "用浏览器打开一个网址。用户说「打开这个链接」「搜一下」时用。",
+      params = listOf(
+        Param("url", ParamType.STRING, "完整 URL（含 http/https）"),
+      ),
+      group = Group.NAVIGATE,
+    ),
+
+    // ==================== 增强文件操作喵 ====================
+    Tool(
+      name = "fs_copy",
+      description = "在 chroot 内复制文件。用户说「拷一份」「复制文件」时用。",
+      params = listOf(
+        Param("from", ParamType.STRING, "源文件路径（chroot 内）"),
+        Param("to", ParamType.STRING, "目标路径（chroot 内）"),
+      ),
+      group = Group.FILE,
+    ),
+    Tool(
+      name = "fs_move",
+      description = "在 chroot 内移动/重命名文件。",
+      params = listOf(
+        Param("from", ParamType.STRING, "源路径"),
+        Param("to", ParamType.STRING, "目标路径"),
+      ),
+      group = Group.FILE,
+    ),
+    Tool(
+      name = "fs_delete",
+      description = "删除 chroot 内的文件或空目录。危险操作，会先确认。",
+      params = listOf(
+        Param("path", ParamType.STRING, "要删除的路径"),
+      ),
+      group = Group.FILE,
+    ),
+    Tool(
+      name = "fs_search",
+      description = "在 chroot 的某个目录里按文件名搜索。用户说「找一下那个文件」「xxx 在哪」时用。",
+      params = listOf(
+        Param("query", ParamType.STRING, "文件名关键词"),
+        Param("dir", ParamType.STRING, "搜索起始目录，默认 /root", required = false, default = "/root"),
+      ),
+      group = Group.FILE,
+    ),
+
+    // ==================== 电量与设备状态喵 ====================
+    Tool(
+      name = "device_status",
+      description = "查询设备状态：电量、充电状态、内存、存储空间。" +
+        "用户问「还有多少电」「内存够吗」「剩多少空间」时用。",
+      group = Group.HARDWARE,
+    ),
   )
 
   /** 按名字找工具喵 */

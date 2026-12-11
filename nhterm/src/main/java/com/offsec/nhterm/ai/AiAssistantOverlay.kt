@@ -46,6 +46,12 @@ class AiAssistantOverlay(private val context: Context) {
   private var agent: AiAgent? = null
   private var executor: AgentToolExecutor? = null
 
+  /** 当前会话 id —— 默认就是上一次聊的那个喵 */
+  private var currentSessionId: String = ""
+
+  /** 当前会话标题喵 */
+  private var currentTitle: String = ""
+
   /** 当前是否展开喵 */
   var isOpen = false
     private set
@@ -170,8 +176,10 @@ class AiAssistantOverlay(private val context: Context) {
       setTypeface(typeface, android.graphics.Typeface.BOLD)
       layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
     })
-    // 新对话喵
-    header.addView(iconButton("新对话") { resetChat() })
+    // 会话按钮：点开会话列表喵
+    header.addView(iconButton("会话") { showSessionList() })
+    // 新建喵
+    header.addView(iconButton("新建") { newChat() })
     // 设置喵
     header.addView(iconButton("设置") {
       runCatching { context.startActivity(Intent(context, AiSettingsActivity::class.java).apply {
@@ -248,8 +256,8 @@ class AiAssistantOverlay(private val context: Context) {
     panelView = root
     isOpen = true
 
-    // 首次打开时的欢迎语 / 配置引导喵
-    showWelcomeIfNeeded()
+    // 默认恢复上一次的会话喵（除非明确新建了）喵
+    restoreLastSession()
   }
 
   fun closePanel() {
@@ -263,6 +271,129 @@ class AiAssistantOverlay(private val context: Context) {
   }
 
   // ==================== 聊天逻辑喵 ====================
+
+  /** 恢复上次的会话（默认行为）喵 */
+  private fun restoreLastSession() {
+    val id = AiSessionStore.currentId(context)
+    if (id.isNotBlank()) {
+      loadSession(id)
+    } else {
+      newChat(silent = true)
+    }
+  }
+
+  /** 载入一个会话喵 */
+  private fun loadSession(id: String) {
+    currentSessionId = id
+    currentTitle = AiSessionStore.list(context)
+      .firstOrNull { it["id"] == id }?.get("title")?.toString() ?: "会话"
+
+    val history = AiSessionStore.load(context, id)
+    ensureAgent()
+    agent?.loadHistory(history)
+
+    chatBox.removeAllViews()
+    statusLine.text = ""
+
+    if (history.length() == 0) {
+      showWelcomeIfNeeded()
+    } else {
+      // 回放对话历史喵
+      for (i in 0 until history.length()) {
+        val m = history.optJSONObject(i) ?: continue
+        when (m.optString("role")) {
+          "user" -> appendBubble(m.optString("content"), fromUser = true)
+          "assistant" -> if (m.optString("content").isNotBlank()) {
+            appendBubble(m.optString("content"), fromUser = false)
+          }
+          // system / tool 消息不显示喵
+        }
+      }
+      scrollToBottom()
+    }
+  }
+
+  /** 新建会话喵 */
+  private fun newChat(silent: Boolean = false) {
+    currentSessionId = AiSessionStore.create(context)
+    currentTitle = "新会话"
+    ensureAgent()
+    agent?.reset()
+    chatBox.removeAllViews()
+    statusLine.text = ""
+    showWelcomeIfNeeded()
+    if (!silent) {
+      android.widget.Toast.makeText(context, "已新建会话", android.widget.Toast.LENGTH_SHORT).show()
+    }
+  }
+
+  /** 显示会话列表对话框喵 */
+  private fun showSessionList() {
+    val sessions = AiSessionStore.list(context)
+    val labels = sessions.map {
+      val t = it["title"]?.toString() ?: "会话"
+      val n = it["messages"]?.toString() ?: "0"
+      "$t  ($n)"
+    }.toTypedArray()
+
+    val builder = android.app.AlertDialog.Builder(context)
+      .setTitle("会话列表")
+    if (labels.isEmpty()) {
+      builder.setMessage("还没有会话喵")
+    } else {
+      builder.setItems(labels) { _, which ->
+        loadSession(sessions[which]["id"]?.toString() ?: "")
+      }
+    }
+    builder.setNeutralButton("重命名当前") { _, _ -> renameCurrent() }
+    builder.setNegativeButton("删除当前") { _, _ -> deleteCurrent() }
+    builder.setPositiveButton("关闭", null)
+    builder.show()
+  }
+
+  /** 重命名当前会话喵 */
+  private fun renameCurrent() {
+    if (currentSessionId.isBlank()) return
+    val et = android.widget.EditText(context).apply {
+      setText(currentTitle)
+      setSingleLine(true)
+    }
+    android.app.AlertDialog.Builder(context)
+      .setTitle("重命名会话")
+      .setView(et)
+      .setPositiveButton("保存") { _, _ ->
+        val name = et.text?.toString()?.trim().orEmpty()
+        if (name.isNotBlank() && currentSessionId.isNotBlank()) {
+          AiSessionStore.rename(context, currentSessionId, name)
+          currentTitle = name
+        }
+      }
+      .setNegativeButton("取消", null)
+      .show()
+  }
+
+  /** 删除当前会话喵 */
+  private fun deleteCurrent() {
+    if (currentSessionId.isBlank()) return
+    AiSessionStore.delete(context, currentSessionId)
+    val next = AiSessionStore.currentId(context)
+    if (next.isNotBlank()) loadSession(next) else newChat(silent = true)
+  }
+
+  /** 确保 agent 已创建并接好保存回调喵 */
+  private fun ensureAgent() {
+    if (executor == null) {
+      executor = AgentToolExecutor(context) { cls -> navigate?.invoke(cls) ?: false }
+    }
+    if (agent == null) {
+      agent = AiAgent(context, executor!!)
+      agent?.onHistoryChanged = { h ->
+        if (currentSessionId.isNotBlank()) {
+          AiSessionStore.save(context, currentSessionId, currentTitle, h)
+        }
+      }
+    }
+  }
 
   private fun showWelcomeIfNeeded() {
     chatBox.removeAllViews()
@@ -282,13 +413,6 @@ class AiAssistantOverlay(private val context: Context) {
     } else {
       appendBubble(context.getString(com.offsec.nhterm.R.string.ai_welcome), fromUser = false)
     }
-  }
-
-  private fun resetChat() {
-    agent?.reset()
-    chatBox.removeAllViews()
-    statusLine.text = ""
-    showWelcomeIfNeeded()
   }
 
   private fun sendCurrent() {
@@ -311,11 +435,9 @@ class AiAssistantOverlay(private val context: Context) {
 
     appendBubble(text, fromUser = true)
 
-    // 懒创建喵
-    if (executor == null) {
-      executor = AgentToolExecutor(context) { cls -> navigate?.invoke(cls) ?: false }
-    }
-    if (agent == null) agent = AiAgent(context, executor!!)
+    // 确保当前会话有效喵
+    if (currentSessionId.isBlank()) newChat(silent = true)
+    ensureAgent()
 
     val bubble = appendBubble("", fromUser = false)
     val sb = StringBuilder()

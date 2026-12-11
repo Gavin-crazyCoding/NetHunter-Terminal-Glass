@@ -286,6 +286,231 @@ class AgentToolExecutor(
       "{\"success\":$ok,\"hint\":\"已打开 AI 设置页\"}"
     }
 
+    // ==================== AI 会话喵 ====================
+    "ai_session_list" -> {
+      val list = AiSessionStore.list(context)
+      val arr = org.json.JSONArray()
+      for (m in list) {
+        arr.put(
+          org.json.JSONObject()
+            .put("id", m["id"]?.toString() ?: "")
+            .put("title", m["title"]?.toString() ?: "")
+            .put("messages", m["messages"] ?: 0)
+        )
+      }
+      org.json.JSONObject().put("sessions", arr).toString()
+    }
+
+    // ==================== chroot 备份/查找喵 ====================
+    "chroot_backup" -> {
+      val dest = "/sdcard/kali-backup-" + System.currentTimeMillis() / 1000 + ".tar.xz"
+      val bb = busybox()
+      val shellCmd = "tar -cJpf $dest --exclude=./proc --exclude=./sys --exclude=./dev . 2>&1"
+      val (code, out) = NhScripts.suRaw("$bb chroot ${ChrootManager.CHROOT} /bin/sh -lc " + shQuote(shellCmd))
+      org.json.JSONObject()
+        .put("success", code == 0)
+        .put("path", dest)
+        .put("output", out.trim().take(300))
+        .toString()
+    }
+
+    "chroot_find" -> {
+      val found = ArrayList<String>()
+      runCatching {
+        val root = java.io.File("/data/local/nhsystem")
+        if (root.isDirectory) {
+          root.listFiles()?.forEach { d ->
+            if (java.io.File(d, "bin/bash").exists()) found.add(d.absolutePath)
+          }
+        }
+      }
+      val arr = org.json.JSONArray()
+      found.forEach { arr.put(it) }
+      org.json.JSONObject().put("chroots", arr).toString()
+    }
+
+    // ==================== 进程与网络喵 ====================
+    "ps_list" -> {
+      val limit = a.optInt("limit", 20).coerceIn(1, 100)
+      val shellCmd = "ps -eo pid,user,pcpu,pmem,comm --sort=-pcpu | head -n $limit"
+      val (_, out) = NhScripts.suRaw(
+        "${busybox()} chroot ${ChrootManager.CHROOT} /bin/sh -lc " + shQuote(shellCmd))
+      org.json.JSONObject().put("output", out.trim().take(4000)).toString()
+    }
+
+    "net_connections" -> {
+      val (_, out) = NhScripts.suRaw(
+        "${busybox()} chroot ${ChrootManager.CHROOT} /bin/sh -lc " +
+          shQuote("ss -tunap 2>/dev/null || netstat -tunap 2>/dev/null"))
+      org.json.JSONObject().put("output", out.trim().take(4000)).toString()
+    }
+
+    "net_ping" -> {
+      val host = a.optString("host").trim()
+      if (host.isEmpty()) return err("缺少 host")
+      val count = a.optInt("count", 3).coerceIn(1, 10)
+      val (_, out) = NhScripts.suRaw("${busybox()} ping -c $count -W 2 " + shQuote(host))
+      org.json.JSONObject().put("host", host).put("output", out.trim().take(2000)).toString()
+    }
+
+    "net_request" -> {
+      val url = a.optString("url").trim()
+      if (url.isEmpty()) return err("缺少 url")
+      val method = a.optString("method", "GET").uppercase()
+      val (code, out) = NhScripts.suRaw(
+        "${busybox()} curl -sS -L -m 30 -X $method " + shQuote(url))
+      org.json.JSONObject().put("status", code).put("output", out.trim().take(4000)).toString()
+    }
+
+    // ==================== 系统操作喵 ====================
+    "sys_reboot" -> {
+      NhScripts.suRaw("pkill -f 'chroot ${ChrootManager.CHROOT}' 2>/dev/null; true")
+      val ok = ChrootManager.healAll().first
+      org.json.JSONObject().put("success", ok).put("message", "环境已重启").toString()
+    }
+
+    "clipboard_read" -> {
+      val text = runCatching {
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+        val clip = cm?.primaryClip
+        if (clip != null && clip.itemCount > 0) clip.getItemAt(0).text?.toString() ?: "" else ""
+      }.getOrDefault("")
+      org.json.JSONObject().put("text", text.take(4000)).toString()
+    }
+
+    "clipboard_write" -> {
+      val text = a.optString("text")
+      val ok = runCatching {
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+        cm?.setPrimaryClip(android.content.ClipData.newPlainText("AI", text))
+        cm != null
+      }.getOrDefault(false)
+      org.json.JSONObject().put("success", ok).put("length", text.length).toString()
+    }
+
+    "speak" -> {
+      val text = a.optString("text")
+      if (text.isBlank()) return err("缺少 text")
+      val ok = runCatching { AgentSpeech.speak(context, text) }.getOrDefault(false)
+      org.json.JSONObject().put("success", ok).toString()
+    }
+
+    "notify" -> {
+      val title = a.optString("title", "AI Agent")
+      val msg = a.optString("message")
+      val ok = AgentNotifications.post(context, title, msg)
+      org.json.JSONObject().put("success", ok).toString()
+    }
+
+    "share_text" -> {
+      val text = a.optString("text")
+      val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, text)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      }
+      runCatching {
+        context.startActivity(Intent.createChooser(intent, "分享").apply {
+          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        })
+      }
+      org.json.JSONObject().put("success", true).toString()
+    }
+
+    "open_url" -> {
+      val url = a.optString("url").trim()
+      if (!url.startsWith("http://") && !url.startsWith("https://")) {
+        return err("URL 必须以 http:// 或 https:// 开头")
+      }
+      val ok = runCatching {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        })
+        true
+      }.getOrDefault(false)
+      org.json.JSONObject().put("success", ok).put("url", url).toString()
+    }
+
+    // ==================== 文件增强喵 ====================
+    "fs_copy", "fs_move", "fs_delete" -> {
+      val from = a.optString("from", "").ifBlank { a.optString("path", "") }
+      val to = a.optString("to", "")
+      val src = resolveChrootPath(from)
+      when (name) {
+        "fs_copy" -> {
+          if (to.isBlank()) return err("缺少 to")
+          val dst = resolveChrootPath(to)
+          if (!src.isFile) return err("源文件不存在: $from")
+          runCatching {
+            dst.parentFile?.mkdirs()
+            src.copyTo(dst, overwrite = true)
+          }.getOrElse { return err("复制失败: ${it.message}") }
+          org.json.JSONObject().put("success", true).put("to", to).toString()
+        }
+        "fs_move" -> {
+          if (to.isBlank()) return err("缺少 to")
+          val dst = resolveChrootPath(to)
+          if (!src.exists()) return err("源不存在: $from")
+          runCatching {
+            dst.parentFile?.mkdirs()
+            if (!src.renameTo(dst)) {
+              src.copyTo(dst, overwrite = true)
+              src.deleteRecursively()
+            }
+          }.getOrElse { return err("移动失败: ${it.message}") }
+          org.json.JSONObject().put("success", true).put("to", to).toString()
+        }
+        else -> {
+          if (!src.exists()) return err("不存在: $from")
+          val ok = runCatching { src.deleteRecursively() }.getOrDefault(false)
+          org.json.JSONObject().put("success", ok).put("path", from).toString()
+        }
+      }
+    }
+
+    "fs_search" -> {
+      val q = a.optString("query").trim()
+      if (q.isEmpty()) return err("缺少 query")
+      val dir = resolveChrootPath(a.optString("dir", "/root"))
+      if (!dir.isDirectory) return err("不是目录")
+      val hits = ArrayList<String>()
+      fun walk(d: java.io.File, depth: Int) {
+        if (depth > 6 || hits.size >= 100) return
+        runCatching {
+          d.listFiles()?.forEach { f ->
+            if (f.name.contains(q, ignoreCase = true)) {
+              hits.add(f.absolutePath.removePrefix(ChrootManager.CHROOT))
+            }
+            if (f.isDirectory && f.name !in listOf("proc", "sys", "dev", "node_modules")) {
+              walk(f, depth + 1)
+            }
+          }
+        }
+      }
+      walk(dir, 0)
+      val arr = org.json.JSONArray()
+      hits.forEach { arr.put(it) }
+      org.json.JSONObject().put("count", hits.size).put("files", arr).toString()
+    }
+
+    // ==================== 设备状态喵 ====================
+    "device_status" -> {
+      val bm = context.getSystemService(Context.BATTERY_SERVICE) as? android.os.BatteryManager
+      val level = bm?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1
+      val charging = bm?.isCharging == true
+      val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+      val mem = android.app.ActivityManager.MemoryInfo().also { am?.getMemoryInfo(it) }
+      val stat = android.os.StatFs("/data")
+      val freeGb = stat.availableBytes / (1024.0 * 1024 * 1024)
+      org.json.JSONObject()
+        .put("battery", level)
+        .put("charging", charging)
+        .put("mem_available_mb", mem.availMem / (1024 * 1024))
+        .put("mem_low", mem.lowMemory)
+        .put("free_gb", String.format("%.1f", freeGb))
+        .toString()
+    }
+
     else -> err("未知工具: $name")
   } }
 

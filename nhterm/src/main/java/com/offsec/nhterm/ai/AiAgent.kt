@@ -42,8 +42,19 @@ class AiAgent(
     fun onNeedConfirm(question: String, onYes: () -> Unit, onNo: () -> Unit)
   }
 
-  /** 对话历史（跨轮保留，支持上下文）喵 */
-  private val history = JSONArray()
+  /** 对话历史（可替换 —— 切会话时整体换掉）喵 */
+  private var history = JSONArray()
+
+  /** 历史变化的回调 —— Overlay 用它自动持久化喵 */
+  var onHistoryChanged: ((JSONArray) -> Unit)? = null
+
+  /** 载入一段历史（切会话时用）喵 */
+  fun loadHistory(h: JSONArray) {
+    history = h
+  }
+
+  /** 当前历史快照喵 */
+  fun currentHistory(): JSONArray = history
 
   /** 最大工具调用轮数，防止模型陷入死循环喵 */
   private var maxRounds = 8
@@ -57,6 +68,7 @@ class AiAgent(
   /** 清空对话喵 */
   fun reset() {
     while (history.length() > 0) history.remove(0)
+    onHistoryChanged?.invoke(history)
   }
 
   /** 历史条数喵（给 UI 判断要不要显示「新对话」）喵 */
@@ -81,6 +93,7 @@ class AiAgent(
     runCatching {
       history.put(JSONObject().put("role", "user").put("content", userMessage))
     }
+    onHistoryChanged?.invoke(history)
 
     runRound(1, listener)
   }
@@ -110,6 +123,11 @@ class AiAgent(
           if (!result.hasToolCalls()) {
             // 没有工具调用 = 这一轮结束了喵
             val text = result.content
+            // 把最终回复也存进历史，下次打开会话能看到喵
+            runCatching {
+              history.put(JSONObject().put("role", "assistant").put("content", text))
+            }
+            onHistoryChanged?.invoke(history)
             if (text.isNotBlank()) listener.onText(text)
             listener.onDone(text)
             return
@@ -181,6 +199,7 @@ class AiAgent(
           .put("content", result)
       )
     }
+    onHistoryChanged?.invoke(history)
     listener.onToolEnd(name, !result.contains("\"error\""), result.take(200))
   }
 
@@ -206,6 +225,21 @@ class AiAgent(
       if (path.startsWith("/etc") || path.startsWith("/bin") || path.startsWith("/usr")) {
         return "模型想写入系统目录喵：\n\n$path\n\n要允许吗？"
       }
+    }
+    if (name == "fs_delete") {
+      val path = runCatching {
+        JSONObject(argsJson).optString("path", "")
+      }.getOrDefault("")
+      return "模型想删除文件喵：\n\n$path\n\n删除后无法恢复，要允许吗？"
+    }
+    if (name == "sys_reboot") {
+      return "模型想重启 Kali 环境 —— 这会中断所有 chroot 会话喵。要允许吗？"
+    }
+    if (name == "chroot_unmount") {
+      return "模型想卸载 Kali chroot —— 所有 Kali 会话都会停止喵。要允许吗？"
+    }
+    if (name == "chroot_backup") {
+      return "模型想备份整个 Kali chroot 到 /sdcard —— 可能很大、耗时几分钟喵。要开始吗？"
     }
     return null
   }
