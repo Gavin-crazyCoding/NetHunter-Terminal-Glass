@@ -1,0 +1,465 @@
+package com.offsec.nhterm.ai
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.text.InputType
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import com.offsec.nhterm.tools.JellyTouch
+
+/**
+ * 全局 AI 助手面板喵。
+ *
+ * 形态喵：
+ *   一个**悬浮球**贴在屏幕边缘，点开变成底部聊天面板喵。
+ *   它不属于任何一个 Activity，而是挂在 WindowManager 上 ——
+ *   这样**在任何页面**都能唤起，符合「所有地方都要有 AI 接口」的要求喵。
+ *
+ * 交互喵：
+ *   - 悬浮球可拖动，松手吸附到左右边缘喵
+ *   - 点开 → 面板升起，带对话历史喵
+ *   - 面板里能看到 Agent 正在调哪个工具喵
+ */
+class AiAssistantOverlay(private val context: Context) {
+
+  private val wm = context.getSystemService(Context.WINDOW_SERVICE) as android.view.WindowManager
+  private var ballView: View? = null
+  private var panelView: View? = null
+  private var ballParams: android.view.WindowManager.LayoutParams? = null
+
+  private lateinit var chatScroll: ScrollView
+  private lateinit var chatBox: LinearLayout
+  private lateinit var input: EditText
+  private lateinit var statusLine: TextView
+
+  private var agent: AiAgent? = null
+  private var executor: AgentToolExecutor? = null
+
+  /** 当前是否展开喵 */
+  var isOpen = false
+    private set
+
+  /** 由宿主注入：打开某个页面喵 */
+  var navigate: ((String) -> Boolean)? = null
+
+  // ==================== 悬浮球喵 ====================
+
+  @SuppressLint("ClickableViewAccessibility")
+  fun showBall() {
+    if (ballView != null) return
+
+    val size = dp(52)
+    val ball = TextView(context).apply {
+      text = "AI"
+      textSize = 13f
+      gravity = Gravity.CENTER
+      setTextColor(Color.WHITE)
+      background = GradientDrawable().apply {
+        shape = GradientDrawable.OVAL
+        setColor(Color.parseColor(AiDesign.ACCENT))
+        setStroke(dp(1), Color.parseColor(AiDesign.ACCENT_SOFT))
+      }
+      elevation = dp(8).toFloat()
+    }
+    JellyTouch.attach(ball, 0.92f)
+
+    val lp = android.view.WindowManager.LayoutParams(
+      size, size,
+      if (android.os.Build.VERSION.SDK_INT >= 26)
+        android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+      else
+        @Suppress("DEPRECATION") android.view.WindowManager.LayoutParams.TYPE_PHONE,
+      android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+        android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+      android.graphics.PixelFormat.TRANSLUCENT,
+    ).apply {
+      gravity = Gravity.TOP or Gravity.START
+      x = dp(12)
+      y = dp(240)
+    }
+
+    // 拖动 + 点击喵
+    var downX = 0f
+    var downY = 0f
+    var startX = 0
+    var startY = 0
+    var moved = false
+
+    ball.setOnTouchListener { _, ev ->
+      when (ev.action) {
+        MotionEvent.ACTION_DOWN -> {
+          downX = ev.rawX; downY = ev.rawY
+          startX = lp.x; startY = lp.y
+          moved = false
+          true
+        }
+        MotionEvent.ACTION_MOVE -> {
+          val dx = (ev.rawX - downX).toInt()
+          val dy = (ev.rawY - downY).toInt()
+          if (kotlin.math.abs(dx) > dp(6) || kotlin.math.abs(dy) > dp(6)) moved = true
+          lp.x = startX + dx
+          lp.y = startY + dy
+          runCatching { wm.updateViewLayout(ball, lp) }
+          true
+        }
+        MotionEvent.ACTION_UP -> {
+          if (!moved) {
+            openPanel()
+          } else {
+            // 吸附到左右边缘喵
+            val screenW = context.resources.displayMetrics.widthPixels
+            lp.x = if (ev.rawX < screenW / 2) dp(12) else screenW - size - dp(12)
+            runCatching { wm.updateViewLayout(ball, lp) }
+          }
+          true
+        }
+        else -> false
+      }
+    }
+
+    runCatching { wm.addView(ball, lp) }
+    ballView = ball
+    ballParams = lp
+  }
+
+  fun hideBall() {
+    ballView?.let { runCatching { wm.removeView(it) } }
+    ballView = null
+  }
+
+  // ==================== 面板喵 ====================
+
+  private fun openPanel() {
+    if (panelView != null) return
+
+    val screenH = context.resources.displayMetrics.heightPixels
+    val panelH = (screenH * 0.72).toInt()
+
+    val root = LinearLayout(context).apply {
+      orientation = LinearLayout.VERTICAL
+      background = GradientDrawable().apply {
+        setColor(Color.parseColor("#F2" + AiDesign.BG_DEEP.removePrefix("#")))
+        cornerRadii = floatArrayOf(
+          dp(AiDesign.RADIUS_PANEL).toFloat(), dp(AiDesign.RADIUS_PANEL).toFloat(), dp(AiDesign.RADIUS_PANEL).toFloat(), dp(AiDesign.RADIUS_PANEL).toFloat(),
+          0f, 0f, 0f, 0f
+        )
+      }
+      setPadding(dp(AiDesign.SPACE_MD), dp(AiDesign.SPACE_MD), dp(AiDesign.SPACE_MD), dp(AiDesign.SPACE_SM))
+    }
+
+    // ---- 标题栏喵 ----
+    val header = LinearLayout(context).apply {
+      orientation = LinearLayout.HORIZONTAL
+      gravity = Gravity.CENTER_VERTICAL
+    }
+    header.addView(TextView(context).apply {
+      text = "AI Agent"
+      textSize = 16f
+      setTextColor(Color.WHITE)
+      setTypeface(typeface, android.graphics.Typeface.BOLD)
+      layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+    })
+    // 新对话喵
+    header.addView(iconButton("新对话") { resetChat() })
+    // 设置喵
+    header.addView(iconButton("设置") {
+      runCatching { context.startActivity(Intent(context, AiSettingsActivity::class.java).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      }) }
+    })
+    // 收起喵
+    header.addView(iconButton("收起") { closePanel() })
+    root.addView(header)
+
+    // ---- 状态行（显示正在调什么工具）喵 ----
+    statusLine = TextView(context).apply {
+      typeface = AiDesign.monoFont()
+      text = ""
+      textSize = 11.5f
+      setTextColor(Color.parseColor(AiDesign.TEXT_SECOND))
+      setPadding(0, dp(AiDesign.SPACE_SM), 0, dp(AiDesign.SPACE_TIGHT))
+    }
+    root.addView(statusLine)
+
+    // ---- 对话区喵 ----
+    chatBox = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+    chatScroll = ScrollView(context).apply {
+      addView(chatBox)
+      layoutParams = LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+      isFillViewport = true
+    }
+    root.addView(chatScroll)
+
+    // ---- 输入区喵 ----
+    val inputRow = LinearLayout(context).apply {
+      orientation = LinearLayout.HORIZONTAL
+      gravity = Gravity.CENTER_VERTICAL
+      setPadding(0, dp(AiDesign.SPACE_SM), 0, 0)
+    }
+    input = EditText(context).apply {
+      hint = context.getString(com.offsec.nhterm.R.string.ai_chat_hint)
+      textSize = 14f
+      setTextColor(Color.WHITE)
+      setHintTextColor(Color.parseColor(AiDesign.TEXT_MUTED))
+      inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+      maxLines = 4
+      background = GradientDrawable().apply {
+        setColor(Color.parseColor(AiDesign.SURFACE_ALT))
+        cornerRadius = dp(AiDesign.RADIUS_MD).toFloat()
+        setStroke(dp(1), Color.parseColor(AiDesign.BORDER))
+      }
+      setPadding(dp(AiDesign.SPACE_MD), dp(AiDesign.SPACE_SM), dp(AiDesign.SPACE_MD), dp(AiDesign.SPACE_SM))
+      layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+    }
+    inputRow.addView(input)
+    inputRow.addView(iconButton("发送") { sendCurrent() })
+    root.addView(inputRow)
+
+    val lp = android.view.WindowManager.LayoutParams(
+      android.view.WindowManager.LayoutParams.MATCH_PARENT,
+      panelH,
+      if (android.os.Build.VERSION.SDK_INT >= 26)
+        android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+      else
+        @Suppress("DEPRECATION") android.view.WindowManager.LayoutParams.TYPE_PHONE,
+      android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+        android.view.WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
+      android.graphics.PixelFormat.TRANSLUCENT,
+    ).apply {
+      gravity = Gravity.BOTTOM
+      y = dp(12)
+      x = dp(8)
+      width = context.resources.displayMetrics.widthPixels - dp(16)
+    }
+
+    runCatching { wm.addView(root, lp) }
+    panelView = root
+    isOpen = true
+
+    // 首次打开时的欢迎语 / 配置引导喵
+    showWelcomeIfNeeded()
+  }
+
+  fun closePanel() {
+    panelView?.let { runCatching { wm.removeView(it) } }
+    panelView = null
+    isOpen = false
+  }
+
+  fun toggle() {
+    if (isOpen) closePanel() else openPanel()
+  }
+
+  // ==================== 聊天逻辑喵 ====================
+
+  private fun showWelcomeIfNeeded() {
+    chatBox.removeAllViews()
+    if (!AiConfig.isConfigured(context)) {
+      // 没配密钥 → 直接给引导喵
+      appendBubble(
+        context.getString(com.offsec.nhterm.R.string.ai_welcome_no_key),
+        fromUser = false,
+      )
+      appendAction("去配置 AI（含注册引导）") {
+        runCatching {
+          context.startActivity(Intent(context, AiSettingsActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+          })
+        }
+      }
+    } else {
+      appendBubble(context.getString(com.offsec.nhterm.R.string.ai_welcome), fromUser = false)
+    }
+  }
+
+  private fun resetChat() {
+    agent?.reset()
+    chatBox.removeAllViews()
+    statusLine.text = ""
+    showWelcomeIfNeeded()
+  }
+
+  private fun sendCurrent() {
+    val text = input.text?.toString()?.trim().orEmpty()
+    if (text.isEmpty()) return
+    input.setText("")
+
+    if (!AiConfig.isConfigured(context)) {
+      appendBubble(text, fromUser = true)
+      appendBubble(context.getString(com.offsec.nhterm.R.string.ai_need_key), fromUser = false)
+      appendAction("去配置 AI") {
+        runCatching {
+          context.startActivity(Intent(context, AiSettingsActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+          })
+        }
+      }
+      return
+    }
+
+    appendBubble(text, fromUser = true)
+
+    // 懒创建喵
+    if (executor == null) {
+      executor = AgentToolExecutor(context) { cls -> navigate?.invoke(cls) ?: false }
+    }
+    if (agent == null) agent = AiAgent(context, executor!!)
+
+    val bubble = appendBubble("", fromUser = false)
+    val sb = StringBuilder()
+
+    agent!!.send(text, object : AiAgent.Listener {
+      override fun onText(t: String) {
+        sb.append(t)
+        bubble.text = sb.toString()
+        scrollToBottom()
+      }
+
+      override fun onToolStart(name: String, argsJson: String) {
+        statusLine.text = "${AiDesign.Symbol.BUSY} 调用 $name"
+        scrollToBottom()
+      }
+
+      override fun onToolEnd(name: String, ok: Boolean, resultPreview: String) {
+        statusLine.text = (if (ok) AiDesign.Symbol.ON else AiDesign.Symbol.OFF) + " $name " + if (ok) AiDesign.LABEL_DONE else AiDesign.LABEL_FAILED
+      }
+
+      override fun onDone(fullText: String) {
+        statusLine.text = ""
+        if (fullText.isBlank() && sb.isEmpty()) {
+          bubble.text = context.getString(com.offsec.nhterm.R.string.ai_empty_reply)
+        }
+        scrollToBottom()
+      }
+
+      override fun onError(message: String) {
+        statusLine.text = ""
+        bubble.text = message
+        bubble.setTextColor(Color.parseColor(AiDesign.STATUS_WARN))
+        // 401/没密钥时给个直达设置的按钮喵
+        if (message.contains("密钥") || message.contains("401")) {
+          appendAction("去配置 AI") {
+            runCatching {
+              context.startActivity(Intent(context, AiSettingsActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+              })
+            }
+          }
+        }
+        scrollToBottom()
+      }
+
+      override fun onNeedConfirm(question: String, onYes: () -> Unit, onNo: () -> Unit) {
+        statusLine.text = ""
+        appendBubble(question, fromUser = false)
+        val row = LinearLayout(context).apply {
+          orientation = LinearLayout.HORIZONTAL
+          setPadding(0, dp(AiDesign.SPACE_TIGHT), 0, dp(AiDesign.SPACE_SM))
+        }
+        row.addView(actionChip("允许") {
+          onYes()
+          appendBubble("（已允许）", fromUser = true)
+        })
+        row.addView(actionChip("拒绝") {
+          onNo()
+          appendBubble("（已拒绝）", fromUser = true)
+        })
+        chatBox.addView(row)
+        scrollToBottom()
+      }
+    })
+  }
+
+  // ==================== UI 小工具喵 ====================
+
+  private fun appendBubble(text: String, fromUser: Boolean): TextView {
+    val tv = TextView(context).apply {
+      this.text = text
+      textSize = 14f
+      setTextColor(if (fromUser) Color.WHITE else Color.parseColor(AiDesign.TEXT_PRIMARY))
+      setTextIsSelectable(true)
+      setLineSpacing(dp(2).toFloat(), 1f)
+      background = GradientDrawable().apply {
+        setColor(if (fromUser) Color.parseColor(AiDesign.ACCENT_SOFT) else Color.parseColor(AiDesign.SURFACE_ALT))
+        cornerRadius = dp(AiDesign.RADIUS_MD).toFloat()
+      }
+      setPadding(dp(AiDesign.SPACE_MD), dp(AiDesign.SPACE_SM), dp(AiDesign.SPACE_MD), dp(AiDesign.SPACE_SM))
+      layoutParams = LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.WRAP_CONTENT,
+        ViewGroup.LayoutParams.WRAP_CONTENT,
+      ).apply {
+        topMargin = dp(4)
+        bottomMargin = dp(4)
+        gravity = if (fromUser) Gravity.END else Gravity.START
+      }
+    }
+    chatBox.addView(tv)
+    scrollToBottom()
+    return tv
+  }
+
+  private fun appendAction(label: String, onClick: () -> Unit) {
+    chatBox.addView(actionChip(label, onClick))
+    scrollToBottom()
+  }
+
+  private fun actionChip(label: String, onClick: () -> Unit): TextView {
+    val tv = TextView(context).apply {
+      text = label
+      textSize = 13f
+      setTextColor(Color.parseColor(AiDesign.ACCENT))
+      background = GradientDrawable().apply {
+        setColor(Color.parseColor(AiDesign.SURFACE))
+        cornerRadius = dp(AiDesign.RADIUS_MD).toFloat()
+        setStroke(dp(1), Color.parseColor(AiDesign.BORDER))
+      }
+      setPadding(dp(AiDesign.SPACE_MD), dp(AiDesign.SPACE_SM), dp(AiDesign.SPACE_MD), dp(AiDesign.SPACE_SM))
+      isClickable = true
+      setOnClickListener { onClick() }
+    }
+    JellyTouch.attach(tv, 0.96f)
+    (tv.layoutParams as? LinearLayout.LayoutParams)?.apply {
+      topMargin = dp(2); bottomMargin = dp(6)
+    } ?: run {
+      tv.layoutParams = LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.WRAP_CONTENT,
+        ViewGroup.LayoutParams.WRAP_CONTENT,
+      ).apply { topMargin = dp(2); bottomMargin = dp(6) }
+    }
+    return tv
+  }
+
+  private fun iconButton(text: String, onClick: () -> Unit): TextView {
+    val tv = TextView(context).apply {
+      this.text = text
+      textSize = 17f
+      gravity = Gravity.CENTER
+      setTextColor(Color.parseColor(AiDesign.TEXT_SECOND))
+      setPadding(dp(AiDesign.SPACE_SM), dp(AiDesign.SPACE_TIGHT), dp(AiDesign.SPACE_SM), dp(AiDesign.SPACE_TIGHT))
+      isClickable = true
+      setOnClickListener { onClick() }
+    }
+    JellyTouch.attach(tv, 0.9f)
+    return tv
+  }
+
+  private fun scrollToBottom() {
+    chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
+  }
+
+  /** dp 换算喵（Overlay 用的是 Application Context，不能走 GlassUi.dp）喵 */
+  private fun dp(v: Int): Int =
+    (v * context.resources.displayMetrics.density + 0.5f).toInt()
+}

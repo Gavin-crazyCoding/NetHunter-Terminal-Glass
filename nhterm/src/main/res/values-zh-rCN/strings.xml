@@ -191,4 +191,37 @@
   <string name="nh_services_empty">chroot 里还没有装服务</string>
   <string name="nh_service_start">启动</string>
   <string name="nh_service_stop">停止</string>
+  <!-- ==================== AI Agent 喵 ==================== -->
+  <string name="ai_settings_title">AI 设置</string>
+  <string name="ai_settings_intro">配置 OpenAI 兼容接口。默认服务商 WhiteGavin（pro.cowmc.net）。</string>
+  <string name="ai_settings_provider">服务商</string>
+  <string name="ai_settings_get_key">获取 API 密钥</string>
+  <string name="ai_settings_guide_steps">从 %1$s 获取密钥的步骤：\n\n1. 用浏览器打开 %2$s\n2. 注册账号 —— 默认注册为观察者，注册完成即获得 sk-cp- 开头的密钥\n3. 复制这枚 sk-cp- 密钥（它可以直接用来调用 API）\n4. 回到这里，粘贴到下面的 API Key 输入框即可喵\n\n模型填 auto 就好 —— 智能路由会自动在 43 家提供方之间择优喵。</string>
+  <string name="ai_settings_open_signup">打开注册页面</string>
+  <string name="ai_settings_credentials">凭据</string>
+  <string name="ai_settings_api_key">API 密钥</string>
+  <string name="ai_settings_base_url">接口地址</string>
+  <string name="ai_settings_model">模型</string>
+  <string name="ai_settings_save">保存</string>
+  <string name="ai_settings_saved">已保存</string>
+  <string name="ai_settings_test">测试连接</string>
+  <string name="ai_settings_testing">正在测试…</string>
+  <string name="ai_settings_no_key">未填写 API 密钥。</string>
+  <string name="ai_settings_behavior">行为</string>
+  <string name="ai_settings_agent_enabled">启用 AI Agent</string>
+  <string name="ai_settings_confirm_danger">危险操作二次确认</string>
+  <string name="ai_settings_ready">已配置。</string>
+  <string name="ai_settings_not_ready">尚未配置。填入 API 密钥后可用。</string>
+
+  <string name="ai_chat_hint">让 Agent 做点什么…</string>
+  <string name="ai_welcome">已就绪。可挂载 Kali、管理服务、执行命令、读写文件、打开页面、调用硬件模块。说需要什么。</string>
+  <string name="ai_welcome_no_key">Agent 需要 API 密钥才能工作喵。\n\n点下面进入设置页 —— 那里会带你注册 WhiteGavin（pro.cowmc.net）并创建密钥喵。</string>
+  <string name="ai_need_key">未配置 API 密钥。</string>
+  <string name="ai_empty_reply">（无回复）</string>
+  <string name="ai_agent_entry">AI</string>
+  <string name="ai_overlay_ask">请授予「显示在其他应用上层」权限，AI 面板才能浮在终端上面喵。</string>
+  <string name="ai_overlay_denied">悬浮 AI 面板需要悬浮窗权限，去系统设置里打开喵。</string>
+  <string name="ai_promo_title">WhiteGavin · 统一模型路由</string>
+  <string name="ai_promo_body">一枚密钥，43 家提供方，634 个模型。OpenAI + Anthropic 双协议，auto 智能路由自动择优、故障自动换路。注册 pro.cowmc.net 即领 sk-cp- 密钥，1 亿 Token 全体共享。</string>
+  <string name="ai_promo_open">打开 pro.cowmc.net</string>
 </resources>

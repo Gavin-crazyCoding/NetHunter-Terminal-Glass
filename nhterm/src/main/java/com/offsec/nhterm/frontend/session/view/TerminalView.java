@@ -1272,12 +1272,12 @@ public final class TerminalView extends View {
 
     final EditText etApiUrl = new EditText(getContext());
     etApiUrl.setHint(R.string.ai_api_url_hint);
-    etApiUrl.setText(prefs.getString("ai_api_url", "https://api.openai.com/v1"));
+    etApiUrl.setText(prefs.getString("ai_api_url", "https://pro.cowmc.net/v1"));
     layout.addView(etApiUrl);
 
     final EditText etModel = new EditText(getContext());
     etModel.setHint(R.string.ai_model_name_hint);
-    etModel.setText(prefs.getString("ai_model_name", "gpt-3.5-turbo"));
+    etModel.setText(prefs.getString("ai_model_name", "auto"));
     layout.addView(etModel);
 
     // Preset buttons layout
@@ -1287,8 +1287,8 @@ public final class TerminalView extends View {
     Button btnOpenAI = new Button(getContext());
     btnOpenAI.setText(R.string.ai_preset_openai);
     btnOpenAI.setOnClickListener(v -> {
-      etApiUrl.setText("https://api.openai.com/v1");
-      etModel.setText("gpt-3.5-turbo");
+      etApiUrl.setText("https://pro.cowmc.net/v1");
+      etModel.setText("auto");
     });
 
     Button btnDeepSeek = new Button(getContext());
@@ -1309,8 +1309,8 @@ public final class TerminalView extends View {
       String apiUrl = etApiUrl.getText().toString().trim();
       String model = etModel.getText().toString().trim();
 
-      if (apiUrl.isEmpty()) apiUrl = "https://api.openai.com/v1";
-      if (model.isEmpty()) model = "gpt-3.5-turbo";
+      if (apiUrl.isEmpty()) apiUrl = "https://pro.cowmc.net/v1";
+      if (model.isEmpty()) model = "auto";
 
       prefs.edit()
         .putString("ai_api_key", apiKey)
@@ -1330,8 +1330,8 @@ public final class TerminalView extends View {
   }
 
   private void performAIRequest(String text, String apiKey, SharedPreferences prefs) {
-    String url = prefs.getString("ai_api_url", "https://api.openai.com/v1");
-    String model = prefs.getString("ai_model_name", "gpt-3.5-turbo");
+    String url = prefs.getString("ai_api_url", "https://pro.cowmc.net/v1");
+    String model = prefs.getString("ai_model_name", "auto");
     performAIRequest(text, apiKey, url, model);
   }
 

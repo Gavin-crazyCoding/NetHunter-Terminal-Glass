@@ -92,6 +92,8 @@ class EditorActivity : AppCompatActivity() {
     else setTheme(R.style.AppTheme_NoActionBar)
     super.onCreate(savedInstanceState)
     setContentView(R.layout.ui_editor)
+    // AI Agent 入口喵：任意页面都能唤起全局面板喵
+    window.decorView.post { com.offsec.nhterm.ai.AiEntry.attach(this) }
 
     rootView = findViewById(R.id.editor_root)
     barView = findViewById(R.id.editor_bar)

@@ -15,6 +15,8 @@ class CrashActivity : AppCompatActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     setContentView(R.layout.ui_crash)
+    // AI Agent 入口喵：任意页面都能唤起全局面板喵
+    window.decorView.post { com.offsec.nhterm.ai.AiEntry.attach(this) }
     setSupportActionBar(findViewById(R.id.crash_toolbar))
 
     (findViewById<TextView>(R.id.crash_model)).text = getString(R.string.crash_model, collectModelInfo())

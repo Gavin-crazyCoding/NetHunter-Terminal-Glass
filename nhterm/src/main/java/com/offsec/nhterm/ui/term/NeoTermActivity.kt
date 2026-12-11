@@ -104,6 +104,8 @@ class NeoTermActivity : AppCompatActivity(), ServiceConnection, SharedPreference
     }
 
     setContentView(R.layout.ui_main)
+    // AI Agent 入口喵：任意页面都能唤起全局面板喵
+    window.decorView.post { com.offsec.nhterm.ai.AiEntry.attach(this) }
 
     toolbar = findViewById(R.id.terminal_toolbar)
     setSupportActionBar(toolbar)
@@ -518,6 +520,11 @@ class NeoTermActivity : AppCompatActivity(), ServiceConnection, SharedPreference
     }
   }
 
+  /** JSON 字符串转义喵（给 Agent 会话列表用）喵 */
+  private fun escJson(s: String): String =
+    s.replace("\\", "\\\\").replace("\"", "\\\"")
+      .replace("\n", "\\n").replace("\r", "\\r")
+
   override fun onCreateOptionsMenu(menu: Menu?): Boolean {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       menuInflater.inflate(R.menu.menu_main, menu)
@@ -703,12 +710,37 @@ class NeoTermActivity : AppCompatActivity(), ServiceConnection, SharedPreference
 
   override fun onPause() {
     super.onPause()
+    com.offsec.nhterm.ai.AiOverlayHost.unbind(this)
     val tab = tabSwitcher.selectedTab as NeoTab?
     tab?.onPause()
   }
 
   override fun onResume() {
     super.onResume()
+    // AI Agent 的会话桥接喵：让模型能列出/新建会话喵
+    com.offsec.nhterm.ai.AgentHostBridge.sessionLister = {
+      buildString {
+        append("{\"sessions\":[")
+        val sessions = termService?.sessions ?: emptyList()
+        append(sessions.mapIndexed { i, sess ->
+          "{\"id\":\"${escJson(sess.mHandle)}\",\"name\":\"${escJson(sess.mSessionName)}\",\"running\":${sess.isRunning}}"
+        }.joinToString(","))
+        append("],\"count\":").append(sessions.size).append("}")
+      }
+    }
+    com.offsec.nhterm.ai.AgentHostBridge.sessionCreator = { type ->
+      try {
+        when (type) {
+          "android" -> addNewAndroidSession("Android Shell")
+          "root" -> addNewRootSession("Root Shell")
+          else -> addNewNetHunterSession("Kali Shell")
+        }
+        "{\"success\":true,\"type\":\"$type\"}"
+      } catch (e: Throwable) {
+        "{\"error\":\"${escJson(e.message ?: "新建会话失败")}\"}"
+      }
+    }
+    com.offsec.nhterm.ai.AiOverlayHost.bind(this)
     PreferenceManager.getDefaultSharedPreferences(this)
       .registerOnSharedPreferenceChangeListener(this)
     tabSwitcher.addListener(

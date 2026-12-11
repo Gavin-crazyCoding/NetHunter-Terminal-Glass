@@ -218,6 +218,8 @@ class NhToolActivity : AppCompatActivity() {
       ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
     root.addView(column)
     setContentView(root)
+    // AI Agent 入口喵：任意页面都能唤起全局面板喵
+    window.decorView.post { com.offsec.nhterm.ai.AiEntry.attach(this) }
   }
 
   /** 拼命令并执行喵 */

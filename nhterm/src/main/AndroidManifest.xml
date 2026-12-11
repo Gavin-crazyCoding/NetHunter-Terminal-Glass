@@ -10,6 +10,7 @@
     android:required="false"/>
 
   <uses-permission android:name="android.permission.VIBRATE" />
+  <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
   <uses-permission android:name="android.permission.INTERNET" />
   <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
     tools:ignore="ScopedStorage" />
@@ -316,6 +317,10 @@
     <activity android:name=".dolphy.ir.IrLibraryActivity" android:exported="false" android:label="@string/dolphy_ir_universal"/>
     <activity android:name=".dolphy.ir.IrFavoritesActivity" android:exported="false" android:label="@string/dolphy_ir_favorites"/>
     <activity android:name=".dolphy.tools.ScooterHackActivity" android:exported="false" android:label="@string/dolphy_scooter"/>
+    <activity
+      android:name=".ai.AiSettingsActivity"
+      android:exported="false"
+      android:label="@string/ai_settings_title" />
     <activity android:name=".dolphy.ai.AiModuleActivity" android:exported="false" android:label="@string/dolphy_ai_module"/>
     <activity android:name=".dolphy.chat.DolphyChatActivity" android:exported="false" android:label="@string/dolphy_chat"/>
   </application>

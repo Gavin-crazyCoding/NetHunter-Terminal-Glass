@@ -1,0 +1,389 @@
+package com.offsec.nhterm.ai
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import com.offsec.nhterm.tools.ChrootManager
+import com.offsec.nhterm.tools.GraphicTools
+import com.offsec.nhterm.tools.KaliHistory
+import com.offsec.nhterm.tools.KaliServices
+import com.offsec.nhterm.tools.LocaleHelper
+import com.offsec.nhterm.tools.NhScripts
+import org.json.JSONObject
+import java.io.File
+
+/**
+ * AI Agent 的工具执行器喵。
+ *
+ * 职责喵：
+ *   把模型返回的 `{name, arguments}` 真正落到 App 的各个模块上，
+ *   再把结果**压成一段短文本**喂回给模型喵。
+ *
+ * 设计原则喵：
+ *   1. **永不抛异常** —— 任何失败都变成 `{"error": "..."}` 返回，
+ *      否则一次工具失败就会中断整轮对话喵。
+ *   2. **输出要短** —— 模型上下文有限，长输出必须截断，
+ *      但要保留关键信息（行数、状态、前几条）喵。
+ *   3. **危险操作留痕** —— 执行前记录到回调，方便 UI 展示喵。
+ */
+class AgentToolExecutor(
+  private val context: Context,
+  /** 打开页面用喵 */
+  private val navigate: (String) -> Boolean,
+) {
+
+  /** 执行记录（给 UI 显示「正在做什么」）喵 */
+  var onToolStart: ((String, String) -> Unit)? = null
+  var onToolEnd: ((String, Boolean, String) -> Unit)? = null
+
+  /**
+   * 执行一个工具调用喵。
+   *
+   * @return 给模型看的 JSON 字符串喵
+   */
+  fun execute(name: String, argsJson: String): String {
+    val args = runCatching { JSONObject(argsJson.ifBlank { "{}" }) }.getOrDefault(JSONObject())
+    onToolStart?.invoke(name, argsJson)
+    val result = runCatching { dispatch(name, args) }
+      .getOrElse { "{\"error\":\"工具执行异常: ${it.message?.take(160)}\"}" }
+    onToolEnd?.invoke(name, !result.contains("\"error\""), result)
+    return result
+  }
+
+  private fun dispatch(name: String, a: JSONObject): String { return when (name) {
+
+    // ==================== Kali 容器喵 ====================
+    "chroot_status" -> {
+      val items = ChrootManager.healthReport()
+      val ok = items.all { it.healthy }
+      buildString {
+        append("{\"mounted\":").append(ChrootManager.isMounted())
+        append(",\"all_healthy\":").append(ok)
+        append(",\"items\":[")
+        append(items.joinToString(",") { i ->
+          "{\"name\":\"${i.name}\",\"mounted\":${i.mounted},\"healthy\":${i.healthy},\"detail\":\"${esc(i.detail)}\"}"
+        })
+        append("]}")
+      }
+    }
+
+    "chroot_heal" -> {
+      val (ok, items) = ChrootManager.healAll()
+      "{\"success\":$ok,\"healthy_count\":${items.count { it.healthy}}," +
+        "\"total\":${items.size},\"items\":\"" +
+        esc(items.joinToString("; ") { "${it.name}=${if (it.healthy) "ok" else it.detail}" }) + "\"}"
+    }
+
+    "chroot_mount" -> {
+      val (ok, msg) = ChrootManager.mount()
+      "{\"success\":$ok,\"message\":\"${esc(msg)}\"}"
+    }
+
+    "chroot_unmount" -> {
+      val (ok, msg) = ChrootManager.unmount()
+      "{\"success\":$ok,\"message\":\"${esc(msg)}\"}"
+    }
+
+    // ==================== 服务喵 ====================
+    "service_list" -> {
+      val list = KaliServices.installed()
+      "{\"services\":[" + list.joinToString(",") { s ->
+        val st = KaliServices.state(s.name)
+        "{\"name\":\"${s.name}\",\"label\":\"${esc(s.labelZh)}\"," +
+          "\"running\":${st == KaliServices.State.RUNNING},\"port\":${s.port ?: 0}}"
+      } + "]}"
+    }
+
+    "service_control" -> {
+      val n = a.optString("name").trim()
+      val act = a.optString("action", "start").trim()
+      if (n.isEmpty()) return err("缺少 name 参数")
+      if (act !in listOf("start", "stop", "restart")) return err("action 只能是 start/stop/restart")
+      val (ok, msg) = KaliServices.control(n, act)
+      "{\"success\":$ok,\"service\":\"$n\",\"action\":\"$act\",\"output\":\"${esc(msg.take(300))}\"}"
+    }
+
+    // ==================== 终端会话喵 ====================
+    "session_list" -> {
+      // 会话信息由 AgentHost 注入喵
+      AgentHostBridge.sessionsJson()
+    }
+
+    "session_new" -> {
+      val type = a.optString("type", "kali")
+      AgentHostBridge.newSession(type)
+    }
+
+    "shell_exec" -> {
+      val cmd = a.optString("command").trim()
+      if (cmd.isEmpty()) return err("缺少 command 参数")
+      if (!ChrootManager.isMounted()) {
+        return err("Kali chroot 未挂载，请先调 chroot_heal 或 chroot_mount")
+      }
+      val bb = busybox()
+      val chroot = ChrootManager.CHROOT
+      // 用 sh -lc 让 PATH 生效喵
+      val wrapped = "$bb chroot $chroot /bin/sh -lc " + shQuote(cmd)
+      val (code, out) = NhScripts.suRaw(wrapped)
+      val trimmed = out.trim()
+      val clipped = if (trimmed.length > 4000) {
+        trimmed.take(2000) + "\n…(已截断 " + (trimmed.length - 4000) + " 字符)…\n" +
+          trimmed.takeLast(2000)
+      } else trimmed
+      "{\"exit_code\":$code,\"output\":\"${esc(clipped)}\"}"
+    }
+
+    // ==================== 工具库喵 ====================
+    "toolkit_list" -> {
+      val zh = LocaleHelper.current() != "en"
+      "{\"tools\":[" + GraphicTools.TOOLS.joinToString(",") { t ->
+        val fields = t.fields.joinToString("; ") { f ->
+          when (f) {
+            is GraphicTools.Field.Text -> "${f.key}(${f.labelZh})"
+            is GraphicTools.Field.Select -> "${f.key}(${f.labelZh})=${f.options.joinToString("|")}"
+            else -> ""
+          }
+        }
+        "{\"id\":\"${t.id}\",\"name\":\"${esc(if (zh) t.nameZh else t.nameEn)}\"," +
+          "\"desc\":\"${esc(if (zh) t.descZh else t.descEn)}\",\"fields\":\"${esc(fields)}\"}"
+      } + "]}"
+    }
+
+    "toolkit_run" -> {
+      val id = a.optString("tool_id").trim()
+      val tool = GraphicTools.TOOLS.firstOrNull { it.id == id } ?: return err("没有这个工具: $id")
+      val argObj = runCatching {
+        JSONObject(a.optString("args_json", "{}").ifBlank { "{}" })
+      }.getOrDefault(JSONObject())
+      val values = HashMap<String, String>()
+      argObj.keys().forEach { k -> values[k] = argObj.optString(k) }
+      // 校验必填喵
+      val missing = tool.fields.filter { f ->
+        val key = when (f) {
+          is GraphicTools.Field.Text -> f.key
+          is GraphicTools.Field.Select -> f.key
+          else -> ""
+        }
+        key.isNotEmpty() && values[key].isNullOrBlank()
+      }
+      if (missing.isNotEmpty()) {
+        return err("缺少必填参数: " + missing.joinToString(",") {
+          when (it) {
+            is GraphicTools.Field.Text -> it.key
+            is GraphicTools.Field.Select -> it.key
+            else -> "?"
+          }
+        })
+      }
+      val command = tool.commandTemplate(values)
+      if (!ChrootManager.isMounted()) return err("Kali chroot 未挂载")
+      val bb = busybox()
+      val (code, out) = NhScripts.suRaw(
+        "$bb chroot ${ChrootManager.CHROOT} /bin/sh -lc " + shQuote(command)
+      )
+      "{\"exit_code\":$code,\"tool\":\"$id\",\"command\":\"${esc(command.take(300))}\"," +
+        "\"output\":\"${esc(out.trim().take(3000))}\"}"
+    }
+
+    "history_search" -> {
+      val q = a.optString("query").trim()
+      val all = KaliHistory.load()
+      val hits = if (q.isEmpty()) all.takeLast(30)
+      else all.asReversed().filter { it.contains(q, ignoreCase = true) }.take(30)
+      "{\"count\":${hits.size},\"commands\":[" +
+        hits.joinToString(",") { "\"${esc(it.take(300))}\"" } + "]}"
+    }
+
+    // ==================== 文件喵 ====================
+    "fs_list" -> {
+      val path = a.optString("path", "/root").ifBlank { "/root" }
+      val dir = resolveChrootPath(path)
+      if (!dir.isDirectory) return err("不是目录或不存在: $path")
+      val entries = dir.listFiles()?.sortedBy { it.name } ?: emptyList()
+      val show = entries.take(200)
+      "{\"path\":\"${esc(path)}\",\"count\":${entries.size},\"entries\":[" +
+        show.joinToString(",") { f ->
+          "{\"name\":\"${esc(f.name)}\",\"dir\":${f.isDirectory}," +
+            "\"size\":${if (f.isFile) f.length() else 0}}"
+        } + "]}"
+    }
+
+    "fs_read" -> {
+      val path = a.optString("path").trim()
+      if (path.isEmpty()) return err("缺少 path")
+      val f = resolveChrootPath(path)
+      if (!f.isFile) return err("不是文件或不存在: $path")
+      val max = a.optInt("max_chars", 8000).coerceIn(200, 20000)
+      val size = f.length()
+      if (size > 4L * 1024 * 1024) return err("文件太大（${size / 1024}KB），请用 shell_exec 配合 head/tail 读")
+      val text = runCatching { f.readText() }.getOrElse { return err("读取失败: ${it.message}") }
+      val body = if (text.length > max) text.take(max) + "\n…(已截断)" else text
+      "{\"path\":\"${esc(path)}\",\"size\":$size,\"content\":\"${esc(body)}\"}"
+    }
+
+    "fs_write" -> {
+      val path = a.optString("path").trim()
+      val content = a.optString("content")
+      if (path.isEmpty()) return err("缺少 path")
+      val f = resolveChrootPath(path)
+      runCatching {
+        f.parentFile?.mkdirs()
+        f.writeText(content)
+      }.getOrElse { return err("写入失败: ${it.message}") }
+      "{\"success\":true,\"path\":\"${esc(path)}\",\"bytes\":${content.toByteArray().size}}"
+    }
+
+    // ==================== 导航喵 ====================
+    "nav_list" -> "{\"pages\":\"" + esc(AgentNav.describe()) + "\"}"
+
+    "open_page" -> {
+      val key = a.optString("page").trim()
+      val page = AgentNav.find(key) ?: return err("没有这个页面: $key（用 nav_list 查可用值）")
+      val ok = navigate(page.className)
+      "{\"success\":$ok,\"page\":\"${page.key}\",\"label\":\"${esc(page.labelZh)}\"}"
+    }
+
+    // ==================== 硬件喵 ====================
+    "hw_status" -> hardwareStatus()
+
+    "nfc_read" -> {
+      val ok = navigate("com.offsec.nhterm.dolphy.nfc.NfcToolsActivity")
+      "{\"success\":$ok,\"hint\":\"已打开 NFC 工具页，请把卡片贴到手机背面\"}"
+    }
+
+    "ir_send" -> {
+      val freq = a.optInt("frequency", 38000)
+      val pattern = a.optString("pattern").trim()
+      if (pattern.isEmpty()) return err("缺少 pattern")
+      val nums = pattern.split(",").mapNotNull { it.trim().toIntOrNull() }
+      if (nums.isEmpty()) return err("pattern 必须是逗号分隔的整数")
+      val ok = runCatching {
+        val m = context.getSystemService(Context.CONSUMER_IR_SERVICE) as? android.hardware.ConsumerIrManager
+          ?: return err("这台设备没有红外发射器")
+        if (!m.hasIrEmitter()) return err("这台设备没有红外发射器")
+        m.transmit(freq, nums.toIntArray())
+        true
+      }.getOrElse { return err("红外发送失败: ${it.message}") }
+      "{\"success\":$ok,\"frequency\":$freq,\"pulses\":${nums.size}}"
+    }
+
+    // ==================== 系统喵 ====================
+    "sys_info" -> {
+      val pkg = context.packageManager.getPackageInfo(context.packageName, 0)
+      "{\"app_version\":\"${pkg.versionName}\"," +
+        "\"android\":\"${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\"," +
+        "\"abi\":\"${Build.SUPPORTED_ABIS.firstOrNull() ?: "?"}\"," +
+        "\"device\":\"${Build.MANUFACTURER} ${Build.MODEL}\"," +
+        "\"root\":${ChrootManager.hasRoot()}," +
+        "\"chroot\":\"${esc(ChrootManager.CHROOT)}\"," +
+        "\"mounted\":${ChrootManager.isMounted()}," +
+        "\"lang\":\"${LocaleHelper.current()}\"}"
+    }
+
+    "ai_settings" -> {
+      val ok = navigate("com.offsec.nhterm.ai.AiSettingsActivity")
+      "{\"success\":$ok,\"hint\":\"已打开 AI 设置页\"}"
+    }
+
+    else -> err("未知工具: $name")
+  } }
+
+  // ==================== 辅助喵 ====================
+
+  /** 硬件能力探测喵 */
+  private fun hardwareStatus(): String {
+    val ir = runCatching {
+      val m = context.getSystemService(Context.CONSUMER_IR_SERVICE) as? android.hardware.ConsumerIrManager
+      m?.hasIrEmitter() == true
+    }.getOrDefault(false)
+
+    val nfc = runCatching {
+      val m = context.getSystemService(Context.NFC_SERVICE) as? android.nfc.NfcManager
+      m?.defaultAdapter != null
+    }.getOrDefault(false)
+
+    val nfcOn = runCatching {
+      val m = context.getSystemService(Context.NFC_SERVICE) as? android.nfc.NfcManager
+      m?.defaultAdapter?.isEnabled == true
+    }.getOrDefault(false)
+
+    val bt = runCatching {
+      val m = context.getSystemService(Context.BLUETOOTH_SERVICE) as? android.bluetooth.BluetoothManager
+      m?.adapter != null
+    }.getOrDefault(false)
+
+    val btOn = runCatching {
+      val m = context.getSystemService(Context.BLUETOOTH_SERVICE) as? android.bluetooth.BluetoothManager
+      m?.adapter?.isEnabled == true
+    }.getOrDefault(false)
+
+    val wifi = runCatching {
+      val m = context.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
+      m?.isWifiEnabled == true
+    }.getOrDefault(false)
+
+    return "{\"ir_emitter\":$ir,\"nfc_available\":$nfc,\"nfc_enabled\":$nfcOn," +
+      "\"bluetooth_available\":$bt,\"bluetooth_enabled\":$btOn,\"wifi_enabled\":$wifi}"
+  }
+
+  /** 把 chroot 相对路径解析成真实 File 喵 */
+  private fun resolveChrootPath(path: String): File {
+    val clean = path.trim().trimStart('/')
+    // 防目录穿越喵
+    val safe = clean.split('/').filter { it.isNotEmpty() && it != ".." }.joinToString("/")
+    return File(ChrootManager.CHROOT, safe)
+  }
+
+  /** 找 busybox 喵 */
+  private fun busybox(): String {
+    val candidates = listOf(
+      "/data/adb/ksu/bin/busybox_nh",
+      "/data/adb/ksu/bin/busybox",
+      "/data/adb/magisk/busybox",
+      "/system/xbin/busybox",
+    )
+    return candidates.firstOrNull { File(it).exists() } ?: "busybox"
+  }
+
+  /** shell 单引号转义喵 */
+  private fun shQuote(s: String): String = "'" + s.replace("'", "'\\''") + "'"
+
+  /** JSON 字符串转义喵 */
+  private fun esc(s: String): String = buildString {
+    for (c in s) {
+      when (c) {
+        '"' -> append("\\\"")
+        '\\' -> append("\\\\")
+        '\n' -> append("\\n")
+        '\r' -> append("\\r")
+        '\t' -> append("\\t")
+        else -> if (c.code < 0x20) append(' ') else append(c)
+      }
+    }
+  }
+
+  /** 统一错误返回喵 */
+  private fun err(msg: String) = "{\"error\":\"${esc(msg)}\"}"
+}
+
+/**
+ * 会话/页面相关的宿主桥接喵。
+ *
+ * 为什么要这层喵：
+ *   工具执行器不该直接依赖 Activity（会泄漏 Context），
+ *   但「新建会话」这种事只有 Activity 能做喵。
+ *   所以用一个可替换的桥：Activity 在 onResume 时注册自己，
+ *   onPause 时注销，工具层只管调喵。
+ */
+object AgentHostBridge {
+  /** 由 NeoTermActivity 注入喵 */
+  var sessionLister: (() -> String)? = null
+  var sessionCreator: ((String) -> String)? = null
+
+  fun sessionsJson(): String =
+    sessionLister?.invoke() ?: "{\"sessions\":[],\"note\":\"当前没有终端页面在前台\"}"
+
+  fun newSession(type: String): String =
+    sessionCreator?.invoke(type) ?: "{\"error\":\"终端页面不在前台，无法新建会话\"}"
+}
