@@ -149,8 +149,14 @@ object RemoteUpdater {
       return
     }
 
-    // 先检查「安装未知应用」权限喵
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+    // 「安装未知应用」权限**只在没有 root 时才需要**喵 ——
+    // 有 root 的话走 pm install，完全绕开这个限制喵。
+    val hasRoot = runCatching {
+      val (c, o) = com.offsec.nhterm.tools.NhScripts.suRaw("id -u")
+      c == 0 && o.contains("0")
+    }.getOrDefault(false)
+
+    if (!hasRoot && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       if (!activity.packageManager.canRequestPackageInstalls()) {
         runCatching {
           activity.startActivity(
@@ -225,8 +231,32 @@ object RemoteUpdater {
     }
   }
 
-  /** 拉起系统安装器喵 */
+  /**
+   * 安装 APK 喵。
+   *
+   * 顺序喵：
+   *   1. **root 兜底** —— 这个 App 本来就要 root 才能跑 Kali，
+   *      所以直接 `su -c pm install -r` 最省事：不用「未知应用」权限、
+   *      不用点安装器、不会因为厂商 ROM 的安装拦截失败喵。
+   *   2. root 不可用时才走 FileProvider + 系统安装器喵。
+   *
+   * 注意喵：`pm install -r` 是**覆盖安装**，不会丢数据，
+   * 也不会触发卸载重装（那样会丢失 root 授权）喵。
+   */
   private fun install(activity: Activity, apk: File) {
+    // ---- 路径 1：root 静默安装喵 ----
+    if (installViaRoot(apk)) {
+      runCatching {
+        android.widget.Toast.makeText(
+          activity,
+          activity.getString(com.offsec.nhterm.R.string.ai_settings_install_root_done),
+          android.widget.Toast.LENGTH_LONG,
+        ).show()
+      }
+      return
+    }
+
+    // ---- 路径 2：系统安装器喵 ----
     runCatching {
       val uri = FileProvider.getUriForFile(
         activity, "${activity.packageName}.fileprovider", apk,
@@ -240,10 +270,41 @@ object RemoteUpdater {
     }.onFailure {
       runCatching {
         android.widget.Toast.makeText(
-          activity, "安装失败：${it.message}", android.widget.Toast.LENGTH_LONG,
+          activity,
+          activity.getString(
+            com.offsec.nhterm.R.string.ai_settings_install_failed,
+            it.message ?: "",
+          ),
+          android.widget.Toast.LENGTH_LONG,
         ).show()
       }
     }
+  }
+
+  /**
+   * 用 root 跑 `pm install -r` 喵。
+   *
+   * @return true = 系统返回 Success 喵
+   */
+  private fun installViaRoot(apk: File): Boolean {
+    // 先看有没有 root 喵
+    val (probeCode, probeOut) = com.offsec.nhterm.tools.NhScripts.suRaw("id -u")
+    if (probeCode != 0 || !probeOut.contains("0")) return false
+
+    // pm install 必须能读到文件 —— 挪到 /data/local/tmp 再装喵
+    val staged = "/data/local/tmp/" + apk.name
+    val (cpCode, _) = com.offsec.nhterm.tools.NhScripts.suRaw(
+      "cp -f '${apk.absolutePath}' '$staged' && chmod 644 '$staged'"
+    )
+    if (cpCode != 0) return false
+
+    val (code, out) = com.offsec.nhterm.tools.NhScripts.suRaw(
+      "pm install -r -d '$staged'"
+    )
+    runCatching { com.offsec.nhterm.tools.NhScripts.suRaw("rm -f '$staged'") }
+
+    // pm 成功时输出里带 Success 喵
+    return code == 0 && out.contains("Success", ignoreCase = true)
   }
 
   // ==================== 内部喵 ====================
