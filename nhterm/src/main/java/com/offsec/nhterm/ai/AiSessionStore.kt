@@ -22,6 +22,27 @@ object AiSessionStore {
   private const val KEY_SESSIONS = "sessions"
   private const val KEY_CURRENT = "current_id"
   private const val MAX_SESSIONS = 50
+  private const val KEY_VERSION = "prompt_version"
+
+  /**
+   * 提示词版本喵。
+   * 每次大改 system prompt 就 +1 —— 旧会话会被自动清空，
+   * 避免模型还在按老提示词瞎编喵。
+   */
+  const val PROMPT_VERSION = 2
+
+  /** 检查并清理旧版本会话喵 */
+  fun migrateIfNeeded(context: Context) {
+    val p = prefs(context)
+    val v = p.getInt(KEY_VERSION, 0)
+    if (v >= PROMPT_VERSION) return
+    // 清空所有旧会话喵
+    p.edit {
+      putString(KEY_SESSIONS, "[]")
+      putString(KEY_CURRENT, "")
+      putInt(KEY_VERSION, PROMPT_VERSION)
+    }
+  }
 
   private data class Meta(val id: String, val title: String, val updated: Long)
 

@@ -740,6 +740,50 @@ class NeoTermActivity : AppCompatActivity(), ServiceConnection, SharedPreference
         "{\"error\":\"${escJson(e.message ?: "新建会话失败")}\"}"
       }
     }
+    // 让 AI 能触发界面重建（应用外观/语言变更）喵
+    com.offsec.nhterm.ai.AgentHostBridge.recreator = {
+      runOnUiThread { recreate() }
+    }
+    // 让 AI 能列/换配色方案喵
+    com.offsec.nhterm.ai.AgentHostBridge.colorSchemeLister = {
+      try {
+        val comp = ComponentManager.getComponent<
+          com.offsec.nhterm.component.colorscheme.ColorSchemeComponent>()
+        val names = comp.getColorSchemeNames()
+        val arr = org.json.JSONArray()
+        names.forEach { arr.put(it) }
+        org.json.JSONObject()
+          .put("schemes", arr)
+          .put("current", comp.getCurrentColorSchemeName())
+          .toString()
+      } catch (e: Throwable) {
+        "{\"schemes\":[],\"note\":\"${escJson(e.message ?: "取配色失败")}\"}"
+      }
+    }
+    com.offsec.nhterm.ai.AgentHostBridge.colorSchemeApplier = { name ->
+      try {
+        val comp = ComponentManager.getComponent<
+          com.offsec.nhterm.component.colorscheme.ColorSchemeComponent>()
+        comp.setCurrentColorScheme(name)
+        runOnUiThread { recreate() }
+        true
+      } catch (e: Throwable) {
+        false
+      }
+    }
+    // 让 AI 能改终端字号喵
+    com.offsec.nhterm.ai.AgentHostBridge.fontSizeSetter = { size ->
+      try {
+        PreferenceManager.getDefaultSharedPreferences(this)
+          .edit()
+          .putInt(com.offsec.nhterm.component.config.NeoPreference.KEY_FONT_SIZE, size)
+          .apply()
+        runOnUiThread { recreate() }
+        true
+      } catch (e: Throwable) {
+        false
+      }
+    }
     com.offsec.nhterm.ai.AiOverlayHost.bind(this)
     PreferenceManager.getDefaultSharedPreferences(this)
       .registerOnSharedPreferenceChangeListener(this)

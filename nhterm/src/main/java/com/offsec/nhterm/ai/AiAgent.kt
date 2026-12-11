@@ -48,9 +48,55 @@ class AiAgent(
   /** 历史变化的回调 —— Overlay 用它自动持久化喵 */
   var onHistoryChanged: ((JSONArray) -> Unit)? = null
 
-  /** 载入一段历史（切会话时用）喵 */
+  /**
+   * 载入一段历史（切会话时用）喵。
+   *
+   * 关键：**system prompt 必须用当前这版**，不能沿用历史里存的旧版喵 ——
+   * 否则升级 App 后旧会话还在用旧提示词，模型行为就是老的喵
+   * （比如还自称「中国移动云盘客服」、还说「我没有工具」）喵。
+   */
   fun loadHistory(h: JSONArray) {
-    history = h
+    // 先把历史里的「裸 JSON 伪调用文本」洗干净喵 ——
+    // 旧版本曾把 {"name":...,"arguments":...} 当成回答存进 assistant.content，
+    // 回放时就显示成一堆 JSON 喵。这里统一剥离喵。
+    runCatching {
+      for (i in 0 until h.length()) {
+        val m = h.optJSONObject(i) ?: continue
+        if (m.optString("role") == "assistant") {
+          val c = m.optString("content", "")
+          if (c.contains("arguments") || c.contains("\"name\"")) {
+            val cleaned = stripPseudoToolCalls(c)
+            m.put("content", cleaned)
+          }
+        }
+      }
+    }
+
+    val freshSystem = JSONObject()
+      .put("role", "system")
+      .put("content", AgentToolRegistry.systemPrompt())
+
+    // 丢掉历史里所有 system 消息，换成最新这版喵
+    val cleaned = JSONArray()
+    var inserted = false
+    for (i in 0 until h.length()) {
+      val m = h.optJSONObject(i) ?: continue
+      if (m.optString("role") == "system") {
+        if (!inserted) { cleaned.put(freshSystem); inserted = true }
+        continue
+      }
+      cleaned.put(m)
+    }
+    if (!inserted) {
+      // 历史里没有 system，插到最前面喵
+      val withSystem = JSONArray()
+      withSystem.put(freshSystem)
+      for (i in 0 until cleaned.length()) withSystem.put(cleaned.opt(i))
+      history = withSystem
+    } else {
+      history = cleaned
+    }
+    onHistoryChanged?.invoke(history)
   }
 
   /** 当前历史快照喵 */
@@ -84,10 +130,21 @@ class AiAgent(
       return
     }
 
-    // 首次对话时把 system prompt 放进去喵
-    if (history.length() == 0) {
+    // 确保第一条永远是**当前版本**的 system prompt 喵
+    val firstIsSystem = history.length() > 0 &&
+      history.optJSONObject(0)?.optString("role") == "system"
+    if (!firstIsSystem) {
+      val fresh = JSONObject()
+        .put("role", "system")
+        .put("content", AgentToolRegistry.systemPrompt())
+      val rebuilt = JSONArray()
+      rebuilt.put(fresh)
+      for (i in 0 until history.length()) rebuilt.put(history.opt(i))
+      history = rebuilt
+    } else {
+      // 已有 system，但可能是旧版 —— 直接覆盖喵
       runCatching {
-        history.put(JSONObject().put("role", "system").put("content", AgentToolRegistry.systemPrompt()))
+        history.optJSONObject(0)?.put("content", AgentToolRegistry.systemPrompt())
       }
     }
     runCatching {
@@ -132,8 +189,52 @@ class AiAgent(
           runCatching { history.put(stored) }
 
           if (!result.hasToolCalls()) {
-            // 没有工具调用 = 这一轮结束了喵；assistant 消息已经存过了喵
+            // 没有标准 tool_calls 喵。
+            // 但有些网关（含 pro.cowmc.net 的某些上游）不支持标准 tools 协议，
+            // 模型会把调用**当成文本**写出来，比如：
+            //   {"name":"shell_exec","arguments":{"command":"ls"}}
+            // 这里做一层兜底解析：能解析出来就真执行，绝不让它当成普通回答喵。
             val text = result.content
+            val pseudo = parsePseudoToolCalls(text)
+            if (pseudo.isNotEmpty()) {
+              // 去掉文本里的 JSON 片段，只把说明部分显示给用户喵
+              val human = stripPseudoToolCalls(text)
+              if (human.isNotBlank()) listener.onText(human)
+
+              var idx = 9000
+              for (pc in pseudo) {
+                val callId = "pseudo_${idx++}"
+                listener.onToolStart(pc.first, pc.second)
+                val r = executor.execute(pc.first, pc.second)
+                pushToolResult(callId, r, pc.first, listener)
+              }
+              // 假装模型发出了 tool_calls，塞进历史保持上下文一致喵
+              runCatching {
+                val fakeCalls = org.json.JSONArray()
+                var k = 9000
+                for (pc in pseudo) {
+                  fakeCalls.put(
+                    org.json.JSONObject()
+                      .put("id", "pseudo_${k++}")
+                      .put("type", "function")
+                      .put("function", org.json.JSONObject()
+                        .put("name", pc.first)
+                        .put("arguments", pc.second))
+                  )
+                }
+                history.put(
+                  org.json.JSONObject()
+                    .put("role", "assistant")
+                    .put("content", human)
+                    .put("tool_calls", fakeCalls)
+                )
+              }
+              onHistoryChanged?.invoke(history)
+              runRound(round + 1, listener)
+              return
+            }
+
+            // 确实没有工具调用，正常结束喵
             onHistoryChanged?.invoke(history)
             if (text.isNotBlank()) listener.onText(text)
             listener.onDone(text)
@@ -193,6 +294,108 @@ class AiAgent(
         }
       }
     )
+  }
+
+  /** 一个从文本里扫出来的伪调用（含位置，用于精确剥离）喵 */
+  private data class PseudoCall(
+    val name: String,
+    val args: String,
+    val start: Int,
+    val end: Int,
+  )
+
+  /**
+   * 扫描文本里的「伪工具调用」喵。
+   *
+   * 为什么需要喵：
+   *   部分网关（含 pro.cowmc.net 的部分上游）不完全支持标准 tools 协议，
+   *   模型会把调用**当成文本**写出来，字段顺序还可能是 arguments 在前：
+   *     {"arguments":{"alpha":25},"id":"call_1","name":"appearance_set"}
+   *   所以不能靠正则匹配固定字段顺序，必须扫描 JSON 结构 + 读 name 字段喵。
+   *
+   * 返回结果带 start/end，调用方可以**精确剥离**这些片段喵。
+   */
+  private fun scanPseudoToolCalls(text: String): List<PseudoCall> {
+    val out = ArrayList<PseudoCall>()
+    if (text.isBlank() || !text.contains("name")) return out
+
+    var i = 0
+    while (i < text.length) {
+      val start = text.indexOf('{', i)
+      if (start < 0) break
+
+      // 括号配平，找到这个对象的结尾喵
+      var depth = 0
+      var end = -1
+      var inStr = false
+      var esc = false
+      var j = start
+      while (j < text.length) {
+        val c = text[j]
+        if (inStr) {
+          if (esc) esc = false
+          else if (c == '\\') esc = true
+          else if (c == '"') inStr = false
+        } else {
+          when (c) {
+            '"' -> inStr = true
+            '{' -> depth++
+            '}' -> {
+              depth--
+              if (depth == 0) { end = j; break }
+            }
+          }
+        }
+        j++
+      }
+      if (end < 0) break
+
+      val raw = text.substring(start, end + 1)
+      runCatching {
+        val o = JSONObject(raw)
+        val name = o.optString("name", o.optString("tool", ""))
+        // 必须是注册表里真实存在的工具，避免把普通 JSON 误当调用喵
+        if (name.isNotBlank() && AgentToolRegistry.find(name) != null) {
+          val argsObj = o.optJSONObject("arguments") ?: o.optJSONObject("args")
+          val args = argsObj?.toString()
+            ?: o.optJSONObject("input")?.toString()
+            ?: "{}"
+          out.add(PseudoCall(name, args, start, end))
+        }
+      }
+      i = end + 1
+    }
+    return out
+  }
+
+  /** 解析成 (工具名, 参数JSON) 列表喵 */
+  private fun parsePseudoToolCalls(text: String): List<Pair<String, String>> =
+    scanPseudoToolCalls(text).map { it.name to it.args }
+
+  /**
+   * 把这些伪调用片段从文本里**精确删掉**，只留人话喵。
+   *
+   * 注意喵：这里按扫描出来的 start/end 切，不做正则替换 ——
+   * 正则扛不住字段顺序变化、嵌套对象和字符串里的花括号喵。
+   */
+  private fun stripPseudoToolCalls(text: String): String {
+    val calls = scanPseudoToolCalls(text)
+    if (calls.isEmpty()) return text
+
+    val sb = StringBuilder()
+    var last = 0
+    for (c in calls) {
+      if (c.start > last) sb.append(text, last, c.start)
+      last = c.end + 1
+    }
+    if (last < text.length) sb.append(text, last, text.length)
+
+    // 清掉残留的 markdown 代码围栏和空行喵
+    return sb.toString()
+      .lines()
+      .map { it.trim() }
+      .filter { it.isNotEmpty() && it != "```json" && it != "```" }
+      .joinToString("\n")
   }
 
   /** 把工具结果压进历史喵 */

@@ -286,6 +286,103 @@ class AgentToolExecutor(
       "{\"success\":$ok,\"hint\":\"已打开 AI 设置页\"}"
     }
 
+    // ==================== 外观与设置喵 ====================
+    "appearance_get" -> {
+      org.json.JSONObject()
+        .put("theme", com.offsec.nhterm.tools.ThemeManager.mode())
+        .put("alpha", com.offsec.nhterm.tools.PanelAppearance.alpha())
+        .put("icon_dp", com.offsec.nhterm.tools.PanelAppearance.iconDp())
+        .put("item_height", com.offsec.nhterm.tools.PanelAppearance.itemHeightDp())
+        .put("text_size", com.offsec.nhterm.tools.PanelAppearance.textSizeSp())
+        .put("lang", com.offsec.nhterm.tools.LocaleHelper.current())
+        .toString()
+    }
+
+    "appearance_set" -> {
+      val changed = org.json.JSONArray()
+      if (a.has("alpha")) {
+        val v = a.optInt("alpha").coerceIn(
+          com.offsec.nhterm.tools.PanelAppearance.ALPHA_MIN,
+          com.offsec.nhterm.tools.PanelAppearance.ALPHA_MAX)
+        com.offsec.nhterm.tools.PanelAppearance.setAlpha(v)
+        changed.put("alpha=$v")
+      }
+      if (a.has("icon_dp")) {
+        val v = a.optInt("icon_dp").coerceIn(
+          com.offsec.nhterm.tools.PanelAppearance.ICON_MIN,
+          com.offsec.nhterm.tools.PanelAppearance.ICON_MAX)
+        com.offsec.nhterm.tools.PanelAppearance.setIconDp(v)
+        changed.put("icon_dp=$v")
+      }
+      if (a.has("item_height")) {
+        val v = a.optInt("item_height").coerceIn(
+          com.offsec.nhterm.tools.PanelAppearance.HEIGHT_MIN,
+          com.offsec.nhterm.tools.PanelAppearance.HEIGHT_MAX)
+        com.offsec.nhterm.tools.PanelAppearance.setItemHeightDp(v)
+        changed.put("item_height=$v")
+      }
+      if (a.has("text_size")) {
+        val v = a.optInt("text_size").coerceIn(
+          com.offsec.nhterm.tools.PanelAppearance.TEXT_MIN,
+          com.offsec.nhterm.tools.PanelAppearance.TEXT_MAX)
+        com.offsec.nhterm.tools.PanelAppearance.setTextSizeSp(v)
+        changed.put("text_size=$v")
+      }
+      if (a.has("theme")) {
+        val t = a.optString("theme", "glass")
+        com.offsec.nhterm.tools.ThemeManager.set(
+          if (t == "classic") com.offsec.nhterm.tools.ThemeManager.CLASSIC
+          else com.offsec.nhterm.tools.ThemeManager.GLASS)
+        changed.put("theme=$t")
+      }
+      if (a.has("lang")) {
+        val l = a.optString("lang", "zh")
+        com.offsec.nhterm.tools.LocaleHelper.applyLocale(if (l == "en") "en" else "zh")
+        changed.put("lang=$l")
+      }
+      AgentHostBridge.requestRecreate()
+      org.json.JSONObject()
+        .put("success", changed.length() > 0)
+        .put("changed", changed)
+        .put("note", if (changed.length() == 0) "没有传任何参数" else "已生效，界面会重建")
+        .toString()
+    }
+
+    "appearance_reset" -> {
+      com.offsec.nhterm.tools.PanelAppearance.reset()
+      AgentHostBridge.requestRecreate()
+      org.json.JSONObject().put("success", true).put("note", "外观已恢复默认").toString()
+    }
+
+    "theme_toggle" -> {
+      val mode = com.offsec.nhterm.tools.ThemeManager.toggle()
+      AgentHostBridge.requestRecreate()
+      org.json.JSONObject().put("success", true).put("theme", mode).toString()
+    }
+
+    "lang_toggle" -> {
+      val lang = com.offsec.nhterm.tools.LocaleHelper.toggle(context)
+      AgentHostBridge.requestRecreate()
+      org.json.JSONObject().put("success", true).put("lang", lang).toString()
+    }
+
+    "color_scheme_list" -> {
+      AgentHostBridge.colorSchemesJson()
+    }
+
+    "color_scheme_apply" -> {
+      val name = a.optString("name").trim()
+      if (name.isEmpty()) return err("缺少 name")
+      val ok = AgentHostBridge.applyColorScheme(name)
+      org.json.JSONObject().put("success", ok).put("name", name).toString()
+    }
+
+    "font_size_set" -> {
+      val size = a.optInt("size", 14).coerceIn(8, 32)
+      val ok = AgentHostBridge.setFontSize(size)
+      org.json.JSONObject().put("success", ok).put("size", size).toString()
+    }
+
     // ==================== AI 会话喵 ====================
     "ai_session_list" -> {
       val list = AiSessionStore.list(context)
@@ -511,6 +608,89 @@ class AgentToolExecutor(
         .toString()
     }
 
+    // ==================== 文件扩展喵 ====================
+    "fs_append" -> {
+      val path = a.optString("path").trim()
+      val content = a.optString("content")
+      if (path.isEmpty()) return err("缺少 path")
+      val f = resolveChrootPath(path)
+      runCatching {
+        f.parentFile?.mkdirs()
+        f.appendText(content)
+      }.getOrElse { return err("追加失败: ${it.message}") }
+      org.json.JSONObject().put("success", true)
+        .put("path", path).put("appended", content.length).toString()
+    }
+
+    "fs_mkdir" -> {
+      val path = a.optString("path").trim()
+      if (path.isEmpty()) return err("缺少 path")
+      val ok = runCatching { resolveChrootPath(path).mkdirs() }.getOrDefault(false)
+      org.json.JSONObject().put("success", ok).put("path", path).toString()
+    }
+
+    "fs_stat" -> {
+      val path = a.optString("path").trim()
+      if (path.isEmpty()) return err("缺少 path")
+      val f = resolveChrootPath(path)
+      if (!f.exists()) return err("不存在: $path")
+      org.json.JSONObject()
+        .put("path", path)
+        .put("exists", true)
+        .put("is_dir", f.isDirectory)
+        .put("size", f.length())
+        .put("mtime", f.lastModified())
+        .put("readable", f.canRead())
+        .put("writable", f.canWrite())
+        .put("executable", f.canExecute())
+        .toString()
+    }
+
+    "fs_chmod" -> {
+      val path = a.optString("path").trim()
+      val mode = a.optString("mode", "644").trim()
+      if (path.isEmpty()) return err("缺少 path")
+      val (code, out) = NhScripts.suRaw(
+        "${busybox()} chroot ${ChrootManager.CHROOT} /bin/sh -lc " +
+          shQuote("chmod $mode " + shQuote(path)))
+      org.json.JSONObject().put("success", code == 0).put("output", out.trim().take(200)).toString()
+    }
+
+    // ==================== 硬件模块页面联动喵 ====================
+    "bt_scan" -> {
+      val ok = navigate("com.offsec.nhterm.dolphy.bt.BleScanActivity")
+      org.json.JSONObject().put("success", ok).put("hint", "已打开蓝牙扫描页").toString()
+    }
+
+    "ir_library_search" -> {
+      val q = a.optString("query").trim()
+      val ok = navigate("com.offsec.nhterm.dolphy.ir.IrLibraryActivity")
+      org.json.JSONObject().put("success", ok)
+        .put("query", q)
+        .put("hint", "已打开红外码库，请在页面里搜索「$q」").toString()
+    }
+
+    "lan_scan" -> {
+      val target = a.optString("target", "").trim()
+      val ok = navigate("com.offsec.nhterm.dolphy.net.LanScanActivity")
+      org.json.JSONObject().put("success", ok)
+        .put("target", target)
+        .put("hint", "已打开局域网扫描页").toString()
+    }
+
+    "nfc_write" -> {
+      val ok = navigate("com.offsec.nhterm.dolphy.nfc.NfcWriteActivity")
+      org.json.JSONObject().put("success", ok).put("hint", "已打开 NFC 写卡页").toString()
+    }
+
+    "qr_generate" -> {
+      val content = a.optString("content", "")
+      val ok = navigate("com.offsec.nhterm.dolphy.qr.QrToolsActivity")
+      org.json.JSONObject().put("success", ok)
+        .put("content", content)
+        .put("hint", "已打开二维码工具页").toString()
+    }
+
     else -> err("未知工具: $name")
   } }
 
@@ -606,9 +786,31 @@ object AgentHostBridge {
   var sessionLister: (() -> String)? = null
   var sessionCreator: ((String) -> String)? = null
 
+  /** 让当前 Activity 重建，应用外观/语言变更喵 */
+  var recreator: (() -> Unit)? = null
+  /** 列配色方案喵 */
+  var colorSchemeLister: (() -> String)? = null
+  /** 应用配色方案喵 */
+  var colorSchemeApplier: ((String) -> Boolean)? = null
+  /** 设置终端字号喵 */
+  var fontSizeSetter: ((Int) -> Boolean)? = null
+
   fun sessionsJson(): String =
     sessionLister?.invoke() ?: "{\"sessions\":[],\"note\":\"当前没有终端页面在前台\"}"
 
   fun newSession(type: String): String =
     sessionCreator?.invoke(type) ?: "{\"error\":\"终端页面不在前台，无法新建会话\"}"
+
+  fun requestRecreate() {
+    recreator?.invoke()
+  }
+
+  fun colorSchemesJson(): String =
+    colorSchemeLister?.invoke() ?: "{\"schemes\":[],\"note\":\"终端页面不在前台\"}"
+
+  fun applyColorScheme(name: String): Boolean =
+    colorSchemeApplier?.invoke(name) ?: false
+
+  fun setFontSize(size: Int): Boolean =
+    fontSizeSetter?.invoke(size) ?: false
 }

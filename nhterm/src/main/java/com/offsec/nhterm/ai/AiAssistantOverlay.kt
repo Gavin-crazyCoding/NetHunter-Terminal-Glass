@@ -286,6 +286,8 @@ class AiAssistantOverlay(private val context: Context) {
 
   /** 恢复上次的会话（默认行为）喵 */
   private fun restoreLastSession() {
+    // 提示词版本变了就清空旧会话，避免模型按老提示词瞎编喵
+    AiSessionStore.migrateIfNeeded(context)
     val id = AiSessionStore.currentId(context)
     if (id.isNotBlank()) {
       loadSession(id)

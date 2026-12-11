@@ -58,6 +58,7 @@ object AgentToolRegistry {
     NAVIGATE("页面跳转", "Navigation"),
     HARDWARE("硬件模块", "Hardware"),
     SYSTEM("系统信息", "System"),
+    SETTINGS("外观与设置", "Appearance & Settings"),
   }
 
   /**
@@ -70,332 +71,136 @@ object AgentToolRegistry {
   val ALL: List<Tool> = listOf(
 
     // ==================== Kali 容器喵 ====================
-    Tool(
-      name = "chroot_status",
-      description = "查询 Kali chroot 的挂载健康状态。返回每个挂载点（proc/sys/dev/dev/pts/system/sdcard）是否正常。" +
-        "当用户问「Kali 能不能用」「为什么跑不了命令」「挂载好了吗」时先调这个。",
-      group = Group.CHROOT,
-    ),
-    Tool(
-      name = "chroot_heal",
-      description = "一键自愈 Kali chroot 的挂载。会重新挂载 /proc、/dev/pts、sdcard 等，" +
-        "修复「claude/node 报 Path /root does not exist」「终端空白」这类问题。执行后返回新的健康状态。",
-      group = Group.CHROOT,
-    ),
-    Tool(
-      name = "chroot_mount",
-      description = "挂载 Kali chroot（完整挂载流程）。用户说「挂载 Kali」「启动容器」时用。",
-      group = Group.CHROOT,
-    ),
-    Tool(
-      name = "chroot_unmount",
-      description = "卸载 Kali chroot。用户说「卸载」「关闭 Kali」时用。",
-      group = Group.CHROOT,
-    ),
+    Tool("chroot_status", "查 Kali chroot 挂载健康状态（每个挂载点是否正常）。用户问「Kali 能不能用」「为什么跑不了命令」时先调它。", group = Group.CHROOT),
+    Tool("chroot_heal", "一键自愈 Kali 挂载：重挂 /proc、/dev/pts、sdcard 等。修复「claude 报 Path /root does not exist」「终端空白」。", group = Group.CHROOT),
+    Tool("chroot_mount", "完整挂载 Kali chroot。用户说「挂载 Kali」「启动容器」时用。", group = Group.CHROOT),
+    Tool("chroot_unmount", "卸载 Kali chroot（会中断所有 Kali 会话）。", group = Group.CHROOT),
+    Tool("chroot_backup", "把整个 Kali chroot 打包成 tar.xz 到 /sdcard。耗时几分钟。", group = Group.CHROOT),
+    Tool("chroot_find", "查找设备上所有 Kali chroot 目录。", group = Group.CHROOT),
 
-    // ==================== 服务管理喵 ====================
-    Tool(
-      name = "service_list",
-      description = "列出 chroot 里已安装的 Kali 服务及其运行状态（ssh/apache2/postgresql/mariadb/tor 等）。",
-      group = Group.SERVICE,
-    ),
-    Tool(
-      name = "service_control",
-      description = "启动/停止/重启 chroot 里的某个服务。用户说「起个 ssh」「关掉 apache」时用。",
-      params = listOf(
-        Param("name", ParamType.STRING, "服务名，例如 ssh、apache2、postgresql、mariadb、tor"),
-        Param("action", ParamType.ENUM, "操作", choices = listOf("start", "stop", "restart")),
-      ),
-      group = Group.SERVICE,
-    ),
+    // ==================== 服务喵 ====================
+    Tool("service_list", "列出 chroot 里已安装的 Kali 服务及运行状态。", group = Group.SERVICE),
+    Tool("service_control", "启动/停止/重启 Kali 服务。", params = listOf(
+      Param("name", ParamType.STRING, "服务名：ssh/apache2/postgresql/mariadb/tor/openvpn/dnsmasq/bluetooth/cron"),
+      Param("action", ParamType.ENUM, "操作", choices = listOf("start","stop","restart"))), group = Group.SERVICE),
 
-    // ==================== 终端会话喵 ====================
-    Tool(
-      name = "session_list",
-      description = "列出当前打开的所有终端会话及其状态。",
-      group = Group.SESSION,
-    ),
-    Tool(
-      name = "session_new",
-      description = "新建一个终端会话。type=kali 进 Kali chroot，type=android 进 Android shell，" +
-        "type=root 进 root shell。用户说「开个新终端」「再来一个 Kali 窗口」时用。",
-      params = listOf(
-        Param("type", ParamType.ENUM, "会话类型", choices = listOf("kali", "android", "root"), default = "kali"),
-      ),
-      group = Group.SESSION,
-    ),
-    Tool(
-      name = "shell_exec",
-      description = "在 Kali chroot 里执行一条 shell 命令并返回输出。这是最常用的工具 —— " +
-        "用户让你跑任何 Linux 命令（ls、nmap、apt、cat、ps…）都用它。" +
-        "注意：这是真实执行，会改变系统状态，破坏性命令要先跟用户确认。",
-      params = listOf(
-        Param("command", ParamType.STRING, "要执行的命令，例如 'ls -la /root'"),
-        Param("timeout", ParamType.INTEGER, "超时秒数，默认 30", required = false, default = "30"),
-      ),
-      group = Group.SESSION,
-    ),
+    // ==================== 会话喵 ====================
+    Tool("session_list", "列出所有终端会话及状态。", group = Group.SESSION),
+    Tool("session_new", "新建终端会话。", params = listOf(
+      Param("type", ParamType.ENUM, "类型", choices = listOf("kali","android","root"), default = "kali")), group = Group.SESSION),
+    Tool("shell_exec", "**在 Kali chroot 里执行任意 Linux 命令**。ls/cat/nmap/apt/grep/systemctl/ps 全都走这个。这是最常用的工具。", params = listOf(
+      Param("command", ParamType.STRING, "要执行的命令，例如 'ls -la /root'"),
+      Param("timeout", ParamType.INTEGER, "超时秒数，默认 30", required = false, default = "30")), group = Group.SESSION),
 
     // ==================== 工具库喵 ====================
-    Tool(
-      name = "toolkit_list",
-      description = "列出 App 内置的图形化工具（WPS 攻击、蓝牙工具箱、网络扫描、MAC 修改、反向 Shell 等），" +
-        "含每个工具需要的参数。用户问「有什么工具」「怎么扫网段」时用。",
-      group = Group.TOOLKIT,
-    ),
-    Tool(
-      name = "toolkit_run",
-      description = "运行一个内置图形化工具。参数按 tool_id 不同而不同，先用 toolkit_list 查清楚需要哪些参数。",
-      params = listOf(
-        Param("tool_id", ParamType.STRING, "工具 ID（从 toolkit_list 拿）"),
-        Param("args_json", ParamType.STRING, "参数 JSON 对象，例如 {\"iface\":\"wlan0\"}", required = false, default = "{}"),
-      ),
-      group = Group.TOOLKIT,
-    ),
-    Tool(
-      name = "history_search",
-      description = "在 Kali 命令历史里搜索以前跑过的命令。用户说「上次那个命令是啥」「我之前怎么扫的」时用。",
-      params = listOf(
-        Param("query", ParamType.STRING, "搜索关键词，留空则返回最近命令", required = false, default = ""),
-      ),
-      group = Group.TOOLKIT,
-    ),
+    Tool("toolkit_list", "列出 App 内置图形化工具（WPS攻击/蓝牙/网络扫描/MAC修改/反向Shell）及所需参数。", group = Group.TOOLKIT),
+    Tool("toolkit_run", "运行一个图形化工具。先用 toolkit_list 查需要哪些参数。", params = listOf(
+      Param("tool_id", ParamType.STRING, "工具 id"),
+      Param("args_json", ParamType.STRING, "参数 JSON，如 {\"iface\":\"wlan0\"}", required = false, default = "{}")), group = Group.TOOLKIT),
+    Tool("history_search", "搜索 Kali 命令历史。用户问「上次那个命令」时用。", params = listOf(
+      Param("query", ParamType.STRING, "关键词，留空返回最近命令", required = false, default = "")), group = Group.TOOLKIT),
 
-    // ==================== 文件浏览喵 ====================
-    Tool(
-      name = "fs_list",
-      description = "列出 chroot 内某个目录的内容。用户说「看看 /root 有什么」「列一下 sdcard」时用。",
-      params = listOf(
-        Param("path", ParamType.STRING, "目录路径，默认 /root", required = false, default = "/root"),
-      ),
-      group = Group.FILE,
-    ),
-    Tool(
-      name = "fs_read",
-      description = "读取 chroot 内某个文本文件的内容（最多 8000 字符）。用户说「看看那个配置文件」时用。",
-      params = listOf(
-        Param("path", ParamType.STRING, "文件路径"),
-        Param("max_chars", ParamType.INTEGER, "最多读多少字符，默认 8000", required = false, default = "8000"),
-      ),
-      group = Group.FILE,
-    ),
-    Tool(
-      name = "fs_write",
-      description = "把内容写入 chroot 内的文件（会覆盖）。危险操作，执行前必须向用户说明要写什么。",
-      params = listOf(
-        Param("path", ParamType.STRING, "文件路径"),
-        Param("content", ParamType.STRING, "要写入的内容"),
-      ),
-      group = Group.FILE,
-    ),
+    // ==================== 文件喵 ====================
+    Tool("fs_list", "列出 chroot 内目录内容。", params = listOf(
+      Param("path", ParamType.STRING, "目录路径，默认 /root", required = false, default = "/root")), group = Group.FILE),
+    Tool("fs_read", "读 chroot 内文本文件（最多 8000 字符）。", params = listOf(
+      Param("path", ParamType.STRING, "文件路径"),
+      Param("max_chars", ParamType.INTEGER, "最多读多少字符", required = false, default = "8000")), group = Group.FILE),
+    Tool("fs_write", "写入 chroot 内文件（覆盖，自动建目录）。写系统目录需确认。", params = listOf(
+      Param("path", ParamType.STRING, "文件路径"),
+      Param("content", ParamType.STRING, "要写入的内容")), group = Group.FILE),
+    Tool("fs_append", "往 chroot 内文件末尾追加内容。改配置、加记录时比 fs_write 安全。", params = listOf(
+      Param("path", ParamType.STRING, "文件路径"),
+      Param("content", ParamType.STRING, "要追加的内容")), group = Group.FILE),
+    Tool("fs_copy", "复制 chroot 内文件。", params = listOf(
+      Param("from", ParamType.STRING, "源路径"), Param("to", ParamType.STRING, "目标路径")), group = Group.FILE),
+    Tool("fs_move", "移动或重命名 chroot 内文件。", params = listOf(
+      Param("from", ParamType.STRING, "源路径"), Param("to", ParamType.STRING, "目标路径")), group = Group.FILE),
+    Tool("fs_delete", "删除 chroot 内文件或目录（需确认）。", params = listOf(
+      Param("path", ParamType.STRING, "要删除的路径")), group = Group.FILE),
+    Tool("fs_search", "在 chroot 目录里按文件名递归搜索。", params = listOf(
+      Param("query", ParamType.STRING, "文件名关键词"),
+      Param("dir", ParamType.STRING, "搜索起始目录，默认 /root", required = false, default = "/root")), group = Group.FILE),
+    Tool("fs_mkdir", "在 chroot 内创建目录。", params = listOf(
+      Param("path", ParamType.STRING, "目录路径")), group = Group.FILE),
+    Tool("fs_stat", "查 chroot 内文件/目录的详细信息（大小、权限、修改时间）。", params = listOf(
+      Param("path", ParamType.STRING, "路径")), group = Group.FILE),
+    Tool("fs_chmod", "改 chroot 内文件权限。", params = listOf(
+      Param("path", ParamType.STRING, "路径"),
+      Param("mode", ParamType.STRING, "八进制权限，如 755")), group = Group.FILE),
 
-    // ==================== 页面跳转喵 ====================
-    Tool(
-      name = "open_page",
-      description = "打开 App 里的某个页面。page 取值见 nav_list 的返回。" +
-        "用户说「打开蓝牙扫描」「带我去设置」「进入工具库」时用。",
-      params = listOf(
-        Param("page", ParamType.STRING, "页面 key（从 nav_list 拿，例如 nfc_tools、ble_scan、settings）"),
-      ),
-      group = Group.NAVIGATE,
-    ),
-    Tool(
-      name = "nav_list",
-      description = "列出 App 里所有可以打开的页面（48 个），含中文名和 key。" +
-        "用户说「你能打开什么」「有哪些功能页」时用。",
-      group = Group.NAVIGATE,
-    ),
+    // ==================== 导航喵 ====================
+    Tool("nav_list", "列出 App 里所有可打开页面（48 个），含中文名和 key。", group = Group.NAVIGATE),
+    Tool("open_page", "**打开 App 内页面 —— 这是「带用户去某个功能」的唯一方式，必须真调用。** 支持中文别名：背景设置/主题/外观→appearance，蓝牙→ble_scan，红外→ir_remote，NFC→nfc_tools，设置→settings。", params = listOf(
+      Param("page", ParamType.STRING, "页面 key 或中文别名")), group = Group.NAVIGATE),
+    Tool("open_url", "用浏览器打开网址。", params = listOf(
+      Param("url", ParamType.STRING, "完整 URL")), group = Group.NAVIGATE),
 
-    // ==================== 硬件模块喵 ====================
-    Tool(
-      name = "hw_status",
-      description = "查询设备硬件能力：NFC 是否可用、有没有红外发射器、蓝牙适配器状态、WiFi 状态。" +
-        "用户问「这手机支持红外吗」「能刷 NFC 吗」时用。",
-      group = Group.HARDWARE,
-    ),
-    Tool(
-      name = "nfc_read",
-      description = "开始读取 NFC 标签（会打开 NFC 页面等待贴卡）。",
-      group = Group.HARDWARE,
-    ),
-    Tool(
-      name = "ir_send",
-      description = "用红外发射器发送一个红外码。用户说「帮我关空调」「发个电视开机码」时用。",
-      params = listOf(
-        Param("frequency", ParamType.INTEGER, "载波频率 Hz，常见 38000", default = "38000"),
-        Param("pattern", ParamType.STRING, "红外时序，逗号分隔的微秒数，例如 '9000,4500,560,560'"),
-      ),
-      group = Group.HARDWARE,
-    ),
+    // ==================== 外观设置（真正能改）喵 ====================
+    Tool("appearance_get", "读当前外观：界面风格、侧栏不透明度、图标大小、条目高度、字号、主题、语言。", group = Group.SETTINGS),
+    Tool("appearance_set", "**真正修改外观并立即生效。** 用户说「背景压暗」「图标大点」「字小点」时用它，只传要改的项。", params = listOf(
+      Param("alpha", ParamType.INTEGER, "不透明度 15-100，越小越透明", required = false),
+      Param("icon_dp", ParamType.INTEGER, "图标大小 dp 18-48", required = false),
+      Param("item_height", ParamType.INTEGER, "条目高度 dp 56-112", required = false),
+      Param("text_size", ParamType.INTEGER, "字号 sp 11-20", required = false),
+      Param("theme", ParamType.ENUM, "界面风格", choices = listOf("glass","classic"), required = false),
+      Param("lang", ParamType.ENUM, "界面语言", choices = listOf("zh","en"), required = false)), group = Group.SETTINGS),
+    Tool("appearance_reset", "外观恢复默认。", group = Group.SETTINGS),
+    Tool("theme_toggle", "液态玻璃 ↔ 经典 NetHunter 界面切换。", group = Group.SETTINGS),
+    Tool("lang_toggle", "中文 ↔ 英文界面切换。", group = Group.SETTINGS),
+    Tool("color_scheme_list", "列出所有终端配色方案。", group = Group.SETTINGS),
+    Tool("color_scheme_apply", "应用终端配色方案。", params = listOf(
+      Param("name", ParamType.STRING, "配色方案名")), group = Group.SETTINGS),
+    Tool("font_size_set", "设置终端字号。", params = listOf(
+      Param("size", ParamType.INTEGER, "字号 sp，8-32")), group = Group.SETTINGS),
 
-    // ==================== 系统信息喵 ====================
-    Tool(
-      name = "sys_info",
-      description = "获取 App 与设备的基本信息：版本号、Android 版本、ABI、root 状态、chroot 路径、当前语言。",
-      group = Group.SYSTEM,
-    ),
-    Tool(
-      name = "ai_settings",
-      description = "打开 AI 设置页（配置 API 密钥、模型、服务商）。" +
-        "当用户问「怎么配 AI」「密钥填哪」「换个模型」时用 —— 会直接跳到设置界面。",
-      group = Group.SYSTEM,
-    ),
+    // ==================== 硬件喵 ====================
+    Tool("hw_status", "查 NFC/红外/蓝牙/WiFi 是否可用。", group = Group.HARDWARE),
+    Tool("nfc_read", "打开 NFC 读卡页面等待贴卡。", group = Group.HARDWARE),
+    Tool("ir_send", "用红外发射器发码。", params = listOf(
+      Param("frequency", ParamType.INTEGER, "载波 Hz，常见 38000", default = "38000"),
+      Param("pattern", ParamType.STRING, "微秒时序，如 9000,4500,560,560")), group = Group.HARDWARE),
+    Tool("device_status", "查电量、充电状态、内存、存储空间。", group = Group.HARDWARE),
 
-    // ==================== 会话搜索与历史扩展喵 ====================
-    Tool(
-      name = "ai_session_list",
-      description = "列出本 AI Agent 的所有对话会话（标题、消息数、更新时间）。" +
-        "用户问「我们聊过什么」「有几种会话」时用。",
-      group = Group.SYSTEM,
-    ),
+    // ==================== 系统集成喵 ====================
+    Tool("sys_info", "App 与设备信息：版本、Android、ABI、root 状态、chroot 路径、语言。", group = Group.SYSTEM),
+    Tool("sys_reboot", "重启 Kali 环境（杀 chroot 进程再重挂），会中断所有会话。", group = Group.SYSTEM),
+    Tool("clipboard_read", "读手机剪贴板。", group = Group.SYSTEM),
+    Tool("clipboard_write", "写手机剪贴板。", params = listOf(
+      Param("text", ParamType.STRING, "要写入的文本")), group = Group.SYSTEM),
+    Tool("speak", "用 TTS 朗读文字。", params = listOf(
+      Param("text", ParamType.STRING, "要朗读的文字")), group = Group.SYSTEM),
+    Tool("notify", "发系统通知。", params = listOf(
+      Param("title", ParamType.STRING, "标题"),
+      Param("message", ParamType.STRING, "内容")), group = Group.SYSTEM),
+    Tool("share_text", "调用系统分享发送文本。", params = listOf(
+      Param("text", ParamType.STRING, "要分享的文本")), group = Group.SYSTEM),
+    Tool("ps_list", "列出 chroot 里运行的进程。", params = listOf(
+      Param("limit", ParamType.INTEGER, "最多几个，默认 20", required = false, default = "20")), group = Group.SYSTEM),
+    Tool("net_connections", "列出当前网络连接和监听端口。", group = Group.SYSTEM),
+    Tool("net_ping", "ping 主机测延迟。", params = listOf(
+      Param("host", ParamType.STRING, "主机地址"),
+      Param("count", ParamType.INTEGER, "包数，默认 3", required = false, default = "3")), group = Group.SYSTEM),
+    Tool("net_request", "用 curl 请求 URL。", params = listOf(
+      Param("url", ParamType.STRING, "URL"),
+      Param("method", ParamType.STRING, "HTTP 方法，默认 GET", required = false, default = "GET")), group = Group.SYSTEM),
 
-    // ==================== chroot 备份/恢复喵 ====================
-    Tool(
-      name = "chroot_backup",
-      description = "备份整个 Kali chroot 成 tar.xz 压缩包到 /sdcard。用户说「备份 Kali」「保存快照」时用。" +
-        "注意：chroot 可能很大，备份会花几分钟。",
-      group = Group.CHROOT,
-    ),
-    Tool(
-      name = "chroot_find",
-      description = "查找设备上所有可能的 Kali chroot 目录。用户说「我的 Kali 在哪」「找不到 chroot」时用。",
-      group = Group.CHROOT,
-    ),
+    // ==================== AI 自身喵 ====================
+    Tool("ai_settings", "打开 AI 设置页（配密钥/模型/服务商）。", group = Group.SYSTEM),
+    Tool("ai_session_list", "列出所有 AI 对话会话。", group = Group.SYSTEM),
 
-    // ==================== 进程与网络喵 ====================
-    Tool(
-      name = "ps_list",
-      description = "列出 chroot 里正在运行的进程（top N）。用户问「有什么在跑」「占内存的是什么」时用。",
-      params = listOf(
-        Param("limit", ParamType.INTEGER, "最多列几个，默认 20", required = false, default = "20"),
-      ),
-      group = Group.SYSTEM,
-    ),
-    Tool(
-      name = "net_connections",
-      description = "列出当前的网络连接（ss -tunap）。用户问「开了哪些端口」「有谁连着我」时用。",
-      group = Group.SYSTEM,
-    ),
-    Tool(
-      name = "net_ping",
-      description = "ping 一个主机测延迟。用户说「测下延迟」「网络通不通」时用。",
-      params = listOf(
-        Param("host", ParamType.STRING, "主机地址，例如 1.1.1.1 或 google.com"),
-        Param("count", ParamType.INTEGER, "发几个包，默认 3", required = false, default = "3"),
-      ),
-      group = Group.SYSTEM,
-    ),
-    Tool(
-      name = "net_request",
-      description = "用 curl 请求一个 URL 并返回响应。用户说「访问这个网址」「查下这个 API」时用。",
-      params = listOf(
-        Param("url", ParamType.STRING, "要请求的 URL"),
-        Param("method", ParamType.STRING, "HTTP 方法，默认 GET", required = false, default = "GET"),
-      ),
-      group = Group.SYSTEM,
-    ),
-
-    // ==================== 系统操作喵 ====================
-    Tool(
-      name = "sys_reboot",
-      description = "重启 chroot 里的服务环境（杀掉所有 chroot 进程再重新挂载）。" +
-        "用户说「重启 Kali」「重置环境」时用。这是破坏性操作，会中断所有会话。",
-      group = Group.SYSTEM,
-    ),
-    Tool(
-      name = "clipboard_read",
-      description = "读取手机剪贴板的内容。用户说「复制的那段是什么」「读下剪贴板」时用。",
-      group = Group.SYSTEM,
-    ),
-    Tool(
-      name = "clipboard_write",
-      description = "往手机剪贴板写入文本。用户说「复制这个」「帮我复制」时用。",
-      params = listOf(
-        Param("text", ParamType.STRING, "要写入剪贴板的文本"),
-      ),
-      group = Group.SYSTEM,
-    ),
-    Tool(
-      name = "speak",
-      description = "用系统 TTS 朗读一段文字。用户说「念出来」「读给我听」时用。",
-      params = listOf(
-        Param("text", ParamType.STRING, "要朗读的文字"),
-      ),
-      group = Group.SYSTEM,
-    ),
-    Tool(
-      name = "notify",
-      description = "发一条系统通知。用户说「提醒我」「发个通知」时用。",
-      params = listOf(
-        Param("title", ParamType.STRING, "通知标题"),
-        Param("message", ParamType.STRING, "通知内容"),
-      ),
-      group = Group.SYSTEM,
-    ),
-    Tool(
-      name = "share_text",
-      description = "调用系统分享把一段文本发出去。用户说「分享这段」时用。",
-      params = listOf(
-        Param("text", ParamType.STRING, "要分享的文本"),
-      ),
-      group = Group.SYSTEM,
-    ),
-    Tool(
-      name = "open_url",
-      description = "用浏览器打开一个网址。用户说「打开这个链接」「搜一下」时用。",
-      params = listOf(
-        Param("url", ParamType.STRING, "完整 URL（含 http/https）"),
-      ),
-      group = Group.NAVIGATE,
-    ),
-
-    // ==================== 增强文件操作喵 ====================
-    Tool(
-      name = "fs_copy",
-      description = "在 chroot 内复制文件。用户说「拷一份」「复制文件」时用。",
-      params = listOf(
-        Param("from", ParamType.STRING, "源文件路径（chroot 内）"),
-        Param("to", ParamType.STRING, "目标路径（chroot 内）"),
-      ),
-      group = Group.FILE,
-    ),
-    Tool(
-      name = "fs_move",
-      description = "在 chroot 内移动/重命名文件。",
-      params = listOf(
-        Param("from", ParamType.STRING, "源路径"),
-        Param("to", ParamType.STRING, "目标路径"),
-      ),
-      group = Group.FILE,
-    ),
-    Tool(
-      name = "fs_delete",
-      description = "删除 chroot 内的文件或空目录。危险操作，会先确认。",
-      params = listOf(
-        Param("path", ParamType.STRING, "要删除的路径"),
-      ),
-      group = Group.FILE,
-    ),
-    Tool(
-      name = "fs_search",
-      description = "在 chroot 的某个目录里按文件名搜索。用户说「找一下那个文件」「xxx 在哪」时用。",
-      params = listOf(
-        Param("query", ParamType.STRING, "文件名关键词"),
-        Param("dir", ParamType.STRING, "搜索起始目录，默认 /root", required = false, default = "/root"),
-      ),
-      group = Group.FILE,
-    ),
-
-    // ==================== 电量与设备状态喵 ====================
-    Tool(
-      name = "device_status",
-      description = "查询设备状态：电量、充电状态、内存、存储空间。" +
-        "用户问「还有多少电」「内存够吗」「剩多少空间」时用。",
-      group = Group.HARDWARE,
-    ),
+    // ==================== 硬件模块页面联动喵 ====================
+    Tool("bt_scan", "打开蓝牙扫描页面并开始扫描（需要蓝牙权限）。", group = Group.HARDWARE),
+    Tool("ir_library_search", "在红外码库里搜索遥控器型号。", params = listOf(
+      Param("query", ParamType.STRING, "品牌或型号关键词")), group = Group.HARDWARE),
+    Tool("lan_scan", "打开局域网扫描页面扫同网段设备。", params = listOf(
+      Param("target", ParamType.STRING, "网段，如 192.168.1.0/24", required = false, default = "")), group = Group.HARDWARE),
+    Tool("nfc_write", "打开 NFC 写卡页面。", group = Group.HARDWARE),
+    Tool("qr_generate", "生成二维码（打开二维码工具页并预填内容）。", params = listOf(
+      Param("content", ParamType.STRING, "要编码的内容")), group = Group.TOOLKIT),
   )
 
-  /** 按名字找工具喵 */
+  /** 按名字找工具喵 */  /** 按名字找工具喵 */
   fun find(name: String): Tool? = ALL.firstOrNull { it.name == name }
 
   /**
@@ -443,19 +248,40 @@ object AgentToolRegistry {
    */
   fun systemPrompt(): String = buildString {
     appendLine("你是 NetHunter Terminal Glass 内置的 AI Agent，运行在用户的 Android 手机上。")
-    appendLine("这个 App 是一个 Kali NetHunter 终端，内置 chroot、工具库、硬件模块（NFC/红外/蓝牙）。")
     appendLine()
-    appendLine("你的能力：")
-    appendLine("1. 你可以调用工具来真正操作这个 App —— 不是只能聊天。")
-    appendLine("2. 你能管理 Kali chroot 的挂载、启停服务、跑 shell 命令、读写文件、跳转页面、控制硬件。")
-    appendLine("3. 用户说什么你就用什么工具去完成，不要只给建议。")
+    appendLine("【身份铁律】")
+    appendLine("- 你不是中国移动、不是云盘客服、不是任何外部产品的助手。")
+    appendLine("- 用户提到外部产品（移动云盘、运营商 App），你**不了解也不负责**，不要猜、不要编、不要假装知道。")
+    appendLine("- 严禁说「我没有操作客户端的工具」「我无法点击或跳转」—— 你有 58 个工具，能真的操作。")
     appendLine()
-    appendLine("工作原则：")
-    appendLine("- 遇到环境类问题（跑不了命令、终端空白、claude 报错），先调 chroot_status 看状态，需要时 chroot_heal。")
-    appendLine("- 跑命令前想清楚路径：chroot 内的路径是 /root、/usr/bin，不是 Android 的 /data/data。")
-    appendLine("- 破坏性操作（rm -rf、格式化、写系统文件、启动攻击类工具）必须先说明后果并等用户确认。")
-    appendLine("- 不确定参数时先用查询类工具（toolkit_list、nav_list、fs_list）弄清楚再动手。")
-    appendLine("- 回答用中文，简洁直接，不要长篇大论。")
-    appendLine("- 工具返回的内容是真实数据，不要编造。工具报错就如实说明。")
+    appendLine("【这个 App】")
+    appendLine("Kali NetHunter 终端：Kali chroot、图形化工具库、NFC/红外/蓝牙硬件模块、终端会话、外观设置。")
+    appendLine()
+    appendLine("【你的武器 —— 58 个细粒度工具，能调就调】")
+    appendLine("Kali 容器：chroot_status / chroot_heal / chroot_mount / chroot_unmount / chroot_backup / chroot_find")
+    appendLine("跑命令：**shell_exec**（任意 Linux 命令，最常用）")
+    appendLine("服务：service_list / service_control")
+    appendLine("会话：session_list / session_new")
+    appendLine("文件：fs_list / fs_read / fs_write / fs_append / fs_copy / fs_move / fs_delete / fs_search / fs_mkdir / fs_stat / fs_chmod")
+    appendLine("导航：nav_list / open_page / open_url")
+    appendLine("外观（真能改）：appearance_get / appearance_set / appearance_reset / theme_toggle / lang_toggle / color_scheme_list / color_scheme_apply / font_size_set")
+    appendLine("工具库：toolkit_list / toolkit_run / history_search / qr_generate")
+    appendLine("硬件：hw_status / nfc_read / nfc_write / ir_send / ir_library_search / bt_scan / lan_scan / device_status")
+    appendLine("系统：sys_info / sys_reboot / ps_list / net_connections / net_ping / net_request")
+    appendLine("        clipboard_read / clipboard_write / speak / notify / share_text")
+    appendLine("AI：ai_settings / ai_session_list")
+    appendLine()
+    appendLine("【工作方式 —— 用户能做的你也必须能做】")
+    appendLine("· 「跑个命令」→ shell_exec。不要只给命令文本，直接执行。")
+    appendLine("· 「看看/改一下某个文件」→ fs_read / fs_write / fs_append。")
+    appendLine("· 「打开 XX」→ open_page，不要让他自己点。")
+    appendLine("· 「背景压暗/图标大小/字号」→ appearance_set 直接改，立即生效。")
+    appendLine("· 「换主题/换语言/换配色」→ theme_toggle / lang_toggle / color_scheme_apply。")
+    appendLine("· 「起个 ssh」→ service_control。")
+    appendLine("· 环境出问题 → chroot_status，需要时 chroot_heal。")
+    appendLine("· 不确定有什么 → nav_list / toolkit_list / fs_list 先查。")
+    appendLine()
+    appendLine("【风格】中文、简短、直接做事。不写客套话，不用感叹号。不确定就说不确定，不编造。")
+
   }
 }

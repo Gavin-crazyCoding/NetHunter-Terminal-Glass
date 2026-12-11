@@ -96,11 +96,58 @@ object AgentNav {
     Page("chroot_browser", "chroot 文件浏览", "Chroot Browser", "com.offsec.nhterm.ui.editor.ChrootBrowserActivity", "设置"),
   )
 
+  /**
+   * 页面别名表喵。
+   *
+   * 用户/模型说「背景设置」时，得能找到 appearance 页喵。
+   * 这里把常见说法都映射到 key 上喵。
+   */
+  private val ALIASES: Map<String, String> = mapOf(
+    // 外观类喵
+    "背景" to "appearance", "背景设置" to "appearance", "背景图" to "appearance",
+    "主题" to "appearance", "皮肤" to "appearance", "外观" to "appearance",
+    "字体" to "appearance", "字号" to "appearance", "颜色" to "color_scheme",
+    "配色" to "color_scheme", "配色方案" to "color_scheme",
+    "玻璃" to "appearance", "透明" to "appearance", "透明度" to "appearance",
+    "自定义" to "customize", "界面" to "ui_settings", "界面设置" to "ui_settings",
+    // 设置类喵
+    "设置" to "settings", "通用" to "general_settings", "通用设置" to "general_settings",
+    "包管理" to "package_manager", "关于" to "about",
+    // Kali 类喵
+    "容器" to "chroot", "kali" to "chroot", "chroot" to "chroot", "挂载" to "chroot",
+    "服务" to "services", "命令" to "commands",
+    // 硬件类喵
+    "蓝牙" to "ble_scan", "nfc" to "nfc_tools", "红外" to "ir_remote",
+    "遥控" to "ir_remote", "二维码" to "qr_tools", "扫网" to "lan_scan",
+    "网络" to "net_diag", "字典" to "wordlist",
+    // 核心喵
+    "终端" to "terminal", "首页" to "terminal", "主页" to "terminal",
+    "编辑器" to "editor", "文件" to "chroot_browser",
+  )
+
   /** 按 key 找页面喵 */
   fun find(key: String): Page? {
     val k = key.trim().lowercase()
-    return ALL.firstOrNull { it.key == k }
-      ?: ALL.firstOrNull { it.key.replace("_", "") == k.replace("_", "") }
+
+    // 1) 直接 key 精确匹配喵
+    ALL.firstOrNull { it.key == k }?.let { return it }
+    // 2) 忽略下划线喵
+    ALL.firstOrNull { it.key.replace("_", "") == k.replace("_", "") }?.let { return it }
+    // 3) 中文/英文名匹配喵
+    ALL.firstOrNull { it.labelZh == key.trim() || it.labelEn.equals(key.trim(), ignoreCase = true) }
+      ?.let { return it }
+    // 4) 别名表喵
+    ALIASES[k]?.let { alias ->
+      ALL.firstOrNull { it.key == alias }?.let { return it }
+    }
+    // 5) 模糊包含（别名）喵
+    ALIASES.entries.firstOrNull { k.contains(it.key) || it.key.contains(k) }?.let { e ->
+      ALL.firstOrNull { it.key == e.value }?.let { return it }
+    }
+    // 6) 模糊包含（页面名）喵
+    return ALL.firstOrNull {
+      it.labelZh.contains(key.trim()) || key.trim().contains(it.labelZh)
+    }
   }
 
   /** 给模型看的页面清单喵 */
