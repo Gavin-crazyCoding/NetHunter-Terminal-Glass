@@ -288,8 +288,11 @@ class AiSettingsActivity : AppCompatActivity() {
     com.offsec.nhterm.utils.RemoteUpdater.check(
       this,
       object : com.offsec.nhterm.utils.RemoteUpdater.Listener {
-        override fun onFound(info: com.offsec.nhterm.utils.RemoteUpdater.ReleaseInfo) {
-          showRemoteUpdate(info)
+        override fun onFound(
+          info: com.offsec.nhterm.utils.RemoteUpdater.ReleaseInfo,
+          fromGithub: Boolean,
+        ) {
+          showRemoteUpdate(info, fromGithub)
         }
 
         override fun onUpToDate(current: String) {
@@ -306,9 +309,17 @@ class AiSettingsActivity : AppCompatActivity() {
   }
 
   /** 发现远程新版，弹自动更新对话框喵 */
-  private fun showRemoteUpdate(info: com.offsec.nhterm.utils.RemoteUpdater.ReleaseInfo) {
+  private fun showRemoteUpdate(
+    info: com.offsec.nhterm.utils.RemoteUpdater.ReleaseInfo,
+    fromGithub: Boolean,
+  ) {
     val hasApk = !info.apkUrl.isNullOrBlank()
     val msg = buildString {
+      // 来自 GitHub 时提醒可能需要加速器喵
+      if (fromGithub) {
+        appendLine(getString(R.string.ai_settings_github_hint))
+        appendLine()
+      }
       appendLine(info.notes.take(800))
       if (hasApk && info.apkSize > 0) {
         appendLine()

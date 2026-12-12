@@ -93,14 +93,8 @@ class SplashActivity : AppCompatActivity() {
   private fun goNext() {
     if (isFinishing) return
     runCatching {
-      // 开机就申请悬浮窗权限喵 —— 没有它 AI 悬浮球永远不出现喵
-      runCatching {
-        if (com.offsec.nhterm.ai.AiConfig.bubbleEnabled(this)
-          && !com.offsec.nhterm.ai.AiEntry.canDrawOverlay(this)
-        ) {
-          com.offsec.nhterm.ai.AiEntry.requestOverlay(this)
-        }
-      }
+      // 悬浮窗权限不在这里抢屏跳转喵 —— 交给 AiOverlayHost 在终端页底部
+      // 弹一个 10 秒的提示，用户点了才跳喵（主人要求）喵。
       startActivity(Intent(this, com.offsec.nhterm.ui.term.NeoTermActivity::class.java))
       overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
     }

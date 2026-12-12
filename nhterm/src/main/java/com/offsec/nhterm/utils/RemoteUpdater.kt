@@ -62,8 +62,12 @@ object RemoteUpdater {
   interface Listener {
     /** 检查开始喵 */
     fun onChecking() {}
-    /** 发现新版本喵 */
-    fun onFound(info: ReleaseInfo)
+    /**
+     * 发现新版本喵。
+     *
+     * @param fromGithub true = 来自 GitHub（可能要走加速器）喵
+     */
+    fun onFound(info: ReleaseInfo, fromGithub: Boolean)
     /** 已是最新喵 */
     fun onUpToDate(current: String) {}
     /** 出错喵 */
@@ -87,44 +91,70 @@ object RemoteUpdater {
         context.packageManager.getPackageInfo(context.packageName, 0).versionName
       }.getOrDefault("0").removePrefix("v")
 
-      // 检查顺序喵：
-      //   1. **官网服务器优先** —— 快、无认证、无限频，主路径喵
-      //   2. GitHub Release 兜底 —— 官网没配或没跟上时才查，慢且有限频喵
-      //   3. releases/latest 重定向 —— GitHub API 被限频时的最后一招喵
-      var info = tryMirror()
-      if (info == null) info = tryGithub()
-      if (info == null) info = tryLatestRedirect()
+      // **两个源都查**喵（主人的要求）：
+      //   官网快、稳；GitHub 全、新。同时查完再比较喵。
+      val official = tryMirror()
+      val github = tryGithub() ?: tryLatestRedirect()
 
-      if (info == null) {
+      if (official == null && github == null) {
         post { listener.onError("无法连接更新服务器") }
         return@execute
       }
 
-      if (isNewer(current, info.version)) {
-        // 官网只报了版本号、没给 APK 直链时，用 GitHub 的约定路径兜底喵
-        val finalInfo = if (info.apkUrl.isNullOrBlank()) {
-          val v = info.version
-          val tag = info.tagName.ifBlank { "v$v" }
-          val names = listOf(
-            "nhterm-glass-$v-release.apk",
-            "nhterm-glass-$tag-release.apk",
-            "nhterm-release.apk",
-          )
-          var url: String? = null
-          var nm: String? = null
-          for (n in names) {
-            val probe = "https://github.com/$OWNER/$REPO/releases/download/$tag/$n"
-            if (headOk(probe)) { url = probe; nm = n; break }
+      // 决策规则喵：
+      //   1. 只有官网 → 用官网
+      //   2. 只有 GitHub → 用 GitHub
+      //   3. 两个都有 → **版本号大的优先**；
+      //      版本相同时**官网优先**（更快、不用加速器）喵
+      val picked: ReleaseInfo
+      val fromGithub: Boolean
+      when {
+        official != null && github != null -> {
+          if (isNewer(official.version, github.version)) {
+            picked = official; fromGithub = false
+          } else if (isNewer(github.version, official.version)) {
+            picked = github; fromGithub = true
+          } else {
+            // 版本相同 —— 官网优先喵
+            picked = official; fromGithub = false
           }
-          info.copy(
-            apkUrl = url,
-            apkName = nm ?: info.apkName,
-            pageUrl = info.pageUrl.ifBlank {
-              "https://github.com/$OWNER/$REPO/releases/tag/$tag"
-            },
-          )
-        } else info
-        post { listener.onFound(finalInfo) }
+        }
+        official != null -> {
+          // 官网有版本但 GitHub 里更新，那就还是用 GitHub 喵
+          picked = official; fromGithub = false
+        }
+        else -> {
+          picked = github!!; fromGithub = true
+        }
+      }
+
+      // 官网只报了版本号、没给 APK 直链时，用 GitHub 的约定路径兜底喵
+      var finalInfo = picked
+      if (finalInfo.apkUrl.isNullOrBlank()) {
+        val v = finalInfo.version
+        val tag = finalInfo.tagName.ifBlank { "v$v" }
+        val names = listOf(
+          "nhterm-glass-$v-release.apk",
+          "nhterm-glass-$tag-release.apk",
+          "nhterm-release.apk",
+        )
+        var url: String? = null
+        var nm: String? = null
+        for (n in names) {
+          val probe = "https://github.com/$OWNER/$REPO/releases/download/$tag/$n"
+          if (headOk(probe)) { url = probe; nm = n; break }
+        }
+        finalInfo = finalInfo.copy(
+          apkUrl = url,
+          apkName = nm ?: finalInfo.apkName,
+          pageUrl = finalInfo.pageUrl.ifBlank {
+            "https://github.com/$OWNER/$REPO/releases/tag/$tag"
+          },
+        )
+      }
+
+      if (isNewer(current, finalInfo.version)) {
+        post { listener.onFound(finalInfo, fromGithub) }
       } else {
         post { listener.onUpToDate(current) }
       }

@@ -251,4 +251,7 @@
   <string name="ai_settings_summary">API 密钥、模型、服务商、悬浮球</string>
   <string name="ai_thinking">正在思考…</string>
   <string name="ai_busy_wait">上一条还在处理中，请稍候喵</string>
+  <string name="ai_overlay_prompt_v2">允许「显示在其他应用上层」，AI 悬浮球才能常驻</string>
+  <string name="ai_overlay_go_v2">去开启</string>
+  <string name="ai_settings_github_hint">此版本来自 GitHub，下载可能需要加速器喵</string>
 </resources>

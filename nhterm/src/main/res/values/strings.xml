@@ -823,4 +823,7 @@
   <string name="ai_settings_summary">API key, model, provider, floating bubble</string>
   <string name="ai_thinking">Thinking…</string>
   <string name="ai_busy_wait">Still working on the previous request</string>
+  <string name="ai_overlay_prompt_v2">Allow "display over other apps" so the AI bubble can stay on screen</string>
+  <string name="ai_overlay_go_v2">Allow</string>
+  <string name="ai_settings_github_hint">This version comes from GitHub — a VPN/accelerator may be needed to download it.</string>
 </resources>

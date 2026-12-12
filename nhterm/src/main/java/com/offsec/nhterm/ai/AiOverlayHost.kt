@@ -34,31 +34,35 @@ object AiOverlayHost {
     currentActivity = activity
     diag("bind: ${activity.javaClass.simpleName}")
 
-    // 用户关掉了悬浮球开关 —— 什么都不做喵
-    if (!AiConfig.bubbleEnabled(activity)) {
+    // 用户关掉了悬浮球开关 —— 收掉球，但要先看权限该不该提示喵。
+    // 注意：权限提示和开关是两件事，开关关了也可能想重新打开喵。
+    val bubbleOn = AiConfig.bubbleEnabled(activity)
+    if (!bubbleOn) {
       diag("bubble disabled by user")
       if (overlay != null) {
         overlay?.hideBall()
         overlay?.closePanel()
       }
-      return
     }
 
-    // 启动时自动申请悬浮窗权限喵。
-    // 没有这个权限 WindowManager.addView 会直接抛异常，
-    // 球永远不出现 —— 用户根本不知道该去哪授权喵。
+    // 没有悬浮窗权限时，**底部弹提示让用户自己决定**喵（主人的要求）：
+    //   - 10 秒内不点 = 自动消失，不再打扰喵
+    //   - 点了才跳系统授权页喵
+    // 不直接跳转是因为开机就抢屏太粗暴，用户会被吓到喵。
     val canDraw = AiEntry.canDrawOverlay(activity)
     if (!canDraw) {
-      // 只在本次会话第一次申请，避免每次切页面都弹喵
       if (!overlayAsked) {
         overlayAsked = true
-        diag("requesting overlay permission")
-        AiEntry.requestOverlay(activity)
+        diag("showing overlay permission prompt")
+        showOverlayPermissionPrompt(activity)
       }
       return
     }
-    // 用户授权回来了（或本来就有权限）——继续往下建球喵
+    // 用户授权回来了（或本来就有权限）——继续喵
     diag("overlay permission ok")
+
+    // 开关是关的就到此为止（权限已确认，不再建球）喵
+    if (!bubbleOn) return
 
     val existing = overlay
     if (existing != null) {
@@ -77,6 +81,105 @@ object AiOverlayHost {
       runCatching { showBall() }
         .onFailure { diag("showBall failed: ${it.message}") }
       diag("ball created")
+    }
+  }
+
+  /** 权限提示是否已弹过喵 */
+  private var promptShown = false
+
+  /**
+   * 底部弹出「要不要去开悬浮窗权限」喵，10 秒不点自动消失喵。
+   *
+   * 关键喵：**不能用 WindowManager overlay 来弹这个提示** ——
+   * 没有悬浮窗权限时 addView 本身就会失败，提示根本显示不出来喵。
+   * 所以这里把卡片加到 Activity 自己的 decorView 底部，
+   * 属于应用内 UI，不需要任何权限喵。
+   */
+  private fun showOverlayPermissionPrompt(activity: Activity) {
+    if (promptShown) return
+    promptShown = true
+
+    val ctx = activity
+    val dp = { v: Int -> (v * ctx.resources.displayMetrics.density).toInt() }
+
+    // 外层容器：底部对齐 + 左右留白，点击穿透到下层喵
+    val host = android.widget.FrameLayout(ctx).apply {
+      layoutParams = android.view.ViewGroup.LayoutParams(-1, -1)
+      isClickable = false
+    }
+
+    val card = android.widget.LinearLayout(ctx).apply {
+      orientation = android.widget.LinearLayout.HORIZONTAL
+      gravity = android.view.Gravity.CENTER_VERTICAL
+      setPadding(dp(16), dp(12), dp(12), dp(12))
+      background = android.graphics.drawable.GradientDrawable().apply {
+        cornerRadius = dp(16).toFloat()
+        setColor(android.graphics.Color.parseColor("#F2161E24"))
+        setStroke(dp(1), android.graphics.Color.parseColor("#33FFFFFF"))
+      }
+      elevation = dp(8).toFloat()
+      layoutParams = android.widget.FrameLayout.LayoutParams(-1, -2).apply {
+        gravity = android.view.Gravity.BOTTOM
+        leftMargin = dp(16)
+        rightMargin = dp(16)
+        bottomMargin = dp(88)
+      }
+    }
+
+    val msgText = android.widget.TextView(ctx).apply {
+      text = ctx.getString(com.offsec.nhterm.R.string.ai_overlay_prompt_v2)
+      textSize = 13f
+      setTextColor(android.graphics.Color.parseColor("#E6EDF2"))
+      layoutParams = android.widget.LinearLayout.LayoutParams(0, -2, 1f)
+    }
+    card.addView(msgText)
+
+    val goBtn = android.widget.TextView(ctx).apply {
+      text = ctx.getString(com.offsec.nhterm.R.string.ai_overlay_go_v2)
+      textSize = 13f
+      setTextColor(android.graphics.Color.parseColor("#5B8DEF"))
+      setPadding(dp(12), dp(6), dp(8), dp(6))
+      isClickable = true
+    }
+    card.addView(goBtn)
+
+    host.addView(card)
+
+    // 挂到 Activity 的 content 上（应用内，无需权限）喵
+    val root = activity.window?.decorView as? android.view.ViewGroup
+    if (root == null) {
+      diag("prompt: no decorView, fallback toast")
+      runCatching {
+        android.widget.Toast.makeText(
+          ctx, ctx.getString(com.offsec.nhterm.R.string.ai_overlay_prompt_v2),
+          android.widget.Toast.LENGTH_LONG,
+        ).show()
+      }
+      return
+    }
+    root.addView(host)
+    diag("permission prompt shown")
+
+    // 淡入喵
+    card.alpha = 0f
+    card.animate().alpha(1f).setDuration(220).start()
+
+    val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    val dismiss = Runnable {
+      runCatching {
+        card.animate().alpha(0f).setDuration(180).withEndAction {
+          runCatching { root.removeView(host) }
+        }.start()
+      }
+      diag("permission prompt auto dismissed")
+    }
+    handler.postDelayed(dismiss, 10_000L)
+
+    goBtn.setOnClickListener {
+      handler.removeCallbacks(dismiss)
+      runCatching { root.removeView(host) }
+      diag("user chose to grant overlay permission")
+      AiEntry.requestOverlay(activity)
     }
   }
 
