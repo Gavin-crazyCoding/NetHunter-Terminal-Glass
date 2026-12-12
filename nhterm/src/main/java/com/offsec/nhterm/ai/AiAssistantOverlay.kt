@@ -309,24 +309,33 @@ class AiAssistantOverlay(private val context: Context) {
     if (!attached && act != null) {
       val decor = act.window?.decorView as? ViewGroup
       if (decor != null) {
-        // 避开状态栏喵 —— 否则面板标题会被状态栏压住喵
+        // 关键喵：**不要套全屏容器**。
+        // 之前用 MATCH_PARENT 的 FrameLayout 当宿主，虽然设了不可点击，
+        // 但它铺满整屏盖在 Activity 内容上，用户点上面任何东西都可能被它吃掉，
+        // 表现就是「助手面板挡住会话列表、点不着」喵。
+        // 现在直接把面板本身贴到底部，只占它自己的高度，
+        // 面板上方的区域完全不受影响喵。
         val statusBarH = runCatching {
           val id = act.resources.getIdentifier("status_bar_height", "dimen", "android")
           if (id > 0) act.resources.getDimensionPixelSize(id) else dp(28)
         }.getOrDefault(dp(28))
-        val host = FrameLayout(act).apply {
-          layoutParams = ViewGroup.LayoutParams(-1, -1)
-          isClickable = false
-          setPadding(0, statusBarH, 0, 0)
-        }
-        // 面板本身按原尺寸贴在底部喵
+        // 高度必须写死喵。
+        // 用 WRAP_CONTENT 时，面板内部的对话区是 weight=1 的 ScrollView，
+        // 在无约束高度下会一路撑到整屏，看起来就「对话框占满屏幕」喵。
+        // 这里固定成 72% 屏高，和悬浮窗模式保持一致喵。
         root.layoutParams = FrameLayout.LayoutParams(
           ViewGroup.LayoutParams.MATCH_PARENT,
-          ViewGroup.LayoutParams.WRAP_CONTENT,
-        ).apply { gravity = Gravity.BOTTOM; bottomMargin = dp(12) }
-        host.addView(root)
-        decor.addView(host)
-        panelHost = host
+          panelH,
+        ).apply {
+          gravity = Gravity.BOTTOM
+          bottomMargin = dp(12)
+        }
+        root.setPadding(
+          dp(AiDesign.SPACE_MD), dp(AiDesign.SPACE_MD) + 0,
+          dp(AiDesign.SPACE_MD), dp(AiDesign.SPACE_SM),
+        )
+        decor.addView(root)
+        panelHost = root
         diagPanel("panel attached inline (no overlay permission)")
       }
     } else if (attached) {
@@ -347,6 +356,25 @@ class AiAssistantOverlay(private val context: Context) {
         fromUser = false,
       )
       resumeBusyIfNeeded()
+    }
+  }
+
+  /**
+   * 如果内嵌面板挂在别的 Activity 上，就把它摘掉喵。
+   *
+   * 为什么需要喵：内嵌面板是加在 decorView 里的，切换页面后旧面板
+   * 仍留在旧 Activity 的视图树上。用户在新页面点东西时，
+   * 那块看不见的面板仍可能拦截触摸（表现为「点不中」）喵。
+   */
+  fun detachIfForeign(activity: android.app.Activity) {
+    val host = panelHost ?: return
+    val decor = activity.window?.decorView
+    if (host.parent != null && host.parent !== decor) {
+      runCatching { (host.parent as? ViewGroup)?.removeView(host) }
+      panelHost = null
+      panelView = null
+      isOpen = false
+      diagPanel("detached foreign inline panel")
     }
   }
 

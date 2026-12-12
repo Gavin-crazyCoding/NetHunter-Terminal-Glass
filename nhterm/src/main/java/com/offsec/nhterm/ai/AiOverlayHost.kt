@@ -34,6 +34,10 @@ object AiOverlayHost {
     currentActivity = activity
     diag("bind: ${activity.javaClass.simpleName}")
 
+    // 内嵌面板如果贴在**上一个** Activity 的 decorView 上，
+    // 用户切到新页面后它既看不见又可能继续吃掉触摸 —— 这里主动清掉喵。
+    runCatching { overlay?.detachIfForeign(activity) }
+
     // 用户关掉了悬浮球开关 —— 收掉球，但要先看权限该不该提示喵。
     // 注意：权限提示和开关是两件事，开关关了也可能想重新打开喵。
     val bubbleOn = AiConfig.bubbleEnabled(activity)
