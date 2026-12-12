@@ -255,4 +255,5 @@
   <string name="ai_overlay_go_v2">去开启</string>
   <string name="ai_settings_github_hint">此版本来自 GitHub，下载可能需要加速器喵</string>
   <string name="ai_agent_chip">AI 助手</string>
+  <string name="menu_ai_agent">AI 助手</string>
 </resources>

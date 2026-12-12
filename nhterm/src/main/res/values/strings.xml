@@ -827,4 +827,5 @@
   <string name="ai_overlay_go_v2">Allow</string>
   <string name="ai_settings_github_hint">This version comes from GitHub — a VPN/accelerator may be needed to download it.</string>
   <string name="ai_agent_chip">AI Agent</string>
+  <string name="menu_ai_agent">AI Assistant</string>
 </resources>

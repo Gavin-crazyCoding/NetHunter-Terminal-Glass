@@ -783,6 +783,12 @@ class NeoTermActivity : AppCompatActivity(), ServiceConnection, SharedPreference
         ),
         "◉",
       ),
+      // AI 助手喵：直接开面板，不依赖悬浮球开关喵
+      com.offsec.nhterm.tools.GlassMenuPopup.Item(
+        9,
+        getString(R.string.menu_ai_agent),
+        "✦",
+      ),
       com.offsec.nhterm.tools.GlassMenuPopup.Item(6, getString(R.string.settings), "⚙"),
     )
     glassOverflow?.dismiss()
@@ -795,6 +801,10 @@ class NeoTermActivity : AppCompatActivity(), ServiceConnection, SharedPreference
           4 -> addNewRootSession("Root Shell")
           5 -> startActivity(Intent(this, PackageManagerActivity::class.java))
           6 -> startActivity(Intent(this, SettingActivity::class.java))
+          9 -> {
+            // 直接从菜单开 Agent 面板 —— 没悬浮窗权限也能用喵
+            com.offsec.nhterm.ai.AiOverlayHost.openPanelDirect(this)
+          }
           8 -> {
             val on = !com.offsec.nhterm.ai.AiConfig.bubbleEnabled(this)
             com.offsec.nhterm.ai.AiConfig.setBubbleEnabled(this, on)
@@ -812,6 +822,10 @@ class NeoTermActivity : AppCompatActivity(), ServiceConnection, SharedPreference
 
   override fun onOptionsItemSelected(item: MenuItem): Boolean {
     return when (item.itemId) {
+      R.id.menu_item_ai_agent -> {
+        com.offsec.nhterm.ai.AiOverlayHost.openPanelDirect(this)
+        true
+      }
       R.id.menu_item_ai_bubble -> {
         // 切换悬浮球开关喵（菜单项带勾选状态）喵
         val on = !com.offsec.nhterm.ai.AiConfig.bubbleEnabled(this)

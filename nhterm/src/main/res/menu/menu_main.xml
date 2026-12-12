@@ -54,6 +54,11 @@
     app:showAsAction="never"/>
 
   <item
+    android:id="@+id/menu_item_ai_agent"
+    android:title="@string/menu_ai_agent"
+    app:showAsAction="never"/>
+
+  <item
     android:id="@+id/menu_item_settings"
     android:title="@string/settings"
     app:showAsAction="never"/>
