@@ -36,6 +36,9 @@ class AiAssistantOverlay(private val context: Context) {
   private val wm = context.getSystemService(Context.WINDOW_SERVICE) as android.view.WindowManager
   private var ballView: View? = null
   private var panelView: View? = null
+
+  /** 面板的宿主容器：WindowManager 挂载时为 null，Activity 内嵌时为那层容器喵 */
+  private var panelHost: ViewGroup? = null
   private var ballParams: android.view.WindowManager.LayoutParams? = null
 
   private lateinit var chatScroll: ScrollView
@@ -165,6 +168,17 @@ class AiAssistantOverlay(private val context: Context) {
     ballParams = lp
   }
 
+  /** 面板挂载诊断喵 */
+  private fun diagPanel(msg: String) {
+    runCatching {
+      val ctx = activityProvider?.invoke() ?: return@runCatching
+      java.io.File(ctx.filesDir, "ai_overlay.log").appendText(
+        "${System.currentTimeMillis()} $msg\n"
+      )
+    }
+    android.util.Log.i("AiAssistantOverlay", msg)
+  }
+
   /** 确保球已经在屏幕上（被隐藏过就补回来）喵 */
   fun ensureBall() {
     if (ballView == null) showBall()
@@ -283,7 +297,38 @@ class AiAssistantOverlay(private val context: Context) {
       width = context.resources.displayMetrics.widthPixels - dp(16)
     }
 
-    runCatching { wm.addView(root, lp) }
+    // 优先用 WindowManager（真正的悬浮，可跨页面）喵；
+    // 没有悬浮窗权限时降级挂到当前 Activity 里 —— 这样即使一直不授权，
+    // 用户从工具箱也能打开 Agent 喵（防呆路径）喵。
+    val act = activityProvider?.invoke()
+    val attached = runCatching { wm.addView(root, lp); true }.getOrDefault(false)
+
+    if (!attached && act != null) {
+      val decor = act.window?.decorView as? ViewGroup
+      if (decor != null) {
+        // 避开状态栏喵 —— 否则面板标题会被状态栏压住喵
+        val statusBarH = runCatching {
+          val id = act.resources.getIdentifier("status_bar_height", "dimen", "android")
+          if (id > 0) act.resources.getDimensionPixelSize(id) else dp(28)
+        }.getOrDefault(dp(28))
+        val host = FrameLayout(act).apply {
+          layoutParams = ViewGroup.LayoutParams(-1, -1)
+          isClickable = false
+          setPadding(0, statusBarH, 0, 0)
+        }
+        // 面板本身按原尺寸贴在底部喵
+        root.layoutParams = FrameLayout.LayoutParams(
+          ViewGroup.LayoutParams.MATCH_PARENT,
+          ViewGroup.LayoutParams.WRAP_CONTENT,
+        ).apply { gravity = Gravity.BOTTOM; bottomMargin = dp(12) }
+        host.addView(root)
+        decor.addView(host)
+        panelHost = host
+        diagPanel("panel attached inline (no overlay permission)")
+      }
+    } else if (attached) {
+      diagPanel("panel attached as overlay window")
+    }
     panelView = root
     isOpen = true
 
@@ -307,7 +352,14 @@ class AiAssistantOverlay(private val context: Context) {
     // 注意：**不清 busy** —— 请求还在跑，重开面板要能继续显示状态喵。
     busyTicker?.let { runCatching { busyHandler?.removeCallbacks(it) } }
     busyTicker = null
-    panelView?.let { runCatching { wm.removeView(it) } }
+    val host = panelHost
+    if (host != null) {
+      // 内嵌模式：从 Activity 里摘掉喵
+      runCatching { (host.parent as? ViewGroup)?.removeView(host) }
+      panelHost = null
+    } else {
+      panelView?.let { runCatching { wm.removeView(it) } }
+    }
     panelView = null
     isOpen = false
   }

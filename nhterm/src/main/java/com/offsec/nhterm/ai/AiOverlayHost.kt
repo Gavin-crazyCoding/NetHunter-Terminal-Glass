@@ -184,6 +184,37 @@ object AiOverlayHost {
   }
 
   /**
+   * 从工具箱直接打开 Agent 面板喵。
+   *
+   * 和悬浮球不同，这条路**不要求**有悬浮窗权限喵 ——
+   * 没权限时面板会降级挂到当前 Activity 里喵，
+   * 这样用户就算一直不授权，也不会彻底用不上 Agent 喵。
+   */
+  fun openPanelDirect(activity: Activity) {
+    currentActivity = activity
+
+    // 面板需要一个实例喵
+    if (overlay == null) {
+      overlay = AiAssistantOverlay(activity.applicationContext).apply {
+        navigate = { cls -> openClass(activity, cls) }
+        activityProvider = { currentActivity }
+      }
+      diag("overlay created for direct panel")
+    }
+    overlay?.navigate = { cls -> openClass(activity, cls) }
+    overlay?.activityProvider = { currentActivity }
+
+    // 有权限就先确保球在（之后能拖）喵
+    if (AiEntry.canDrawOverlay(activity)) {
+      runCatching { overlay?.ensureBall() }
+    }
+
+    // 展开面板喵
+    if (overlay?.isOpen != true) overlay?.toggle()
+    diag("panel opened directly from toolkit")
+  }
+
+  /**
    * 悬浮球开关切换后调用喵 —— 立即生效喵。
    */
   fun applyBubbleToggle(activity: Activity) {

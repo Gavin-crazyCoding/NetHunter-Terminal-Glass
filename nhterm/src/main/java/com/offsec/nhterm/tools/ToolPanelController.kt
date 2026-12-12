@@ -53,6 +53,8 @@ class ToolPanelController(
     fun onAiSettings()
     /** 切换悬浮球开关喵 */
     fun onAiBubbleToggled()
+    /** 直接打开 Agent 面板（不依赖悬浮窗权限）喵 */
+    fun onOpenAiAgent()
     /** 打开图形化代码编辑器喵 */
     fun onOpenEditor()
     fun onCloseRequested()
@@ -66,6 +68,9 @@ class ToolPanelController(
   private val appearanceButton: TextView = root.findViewById(R.id.tool_panel_appearance)
   private val aiSettingsButton: TextView = root.findViewById(R.id.tool_panel_ai_settings)
   private val aiBubbleButton: TextView = root.findViewById(R.id.tool_panel_ai_bubble)
+  private val aiAgentButton: TextView = root.findViewById(R.id.tool_panel_ai_agent)
+  private val aiAppearanceScroll: android.widget.HorizontalScrollView? =
+    root.findViewById(R.id.tool_panel_chip_scroll)
   private val searchInput: EditText = root.findViewById(R.id.tool_search)
   private val searchClear: ImageView = root.findViewById(R.id.tool_search_clear)
   private val emptyView: TextView = root.findViewById(R.id.tool_empty)
@@ -119,6 +124,9 @@ class ToolPanelController(
     aiSettingsButton.setOnClickListener { callbacks.onAiSettings() }
     JellyTouch.attach(aiBubbleButton)
     aiBubbleButton.setOnClickListener { callbacks.onAiBubbleToggled() }
+    JellyTouch.attach(aiAgentButton)
+    aiAgentButton.setOnClickListener { callbacks.onOpenAiAgent() }
+
     refreshAiBubbleChip()
 
     // 分类栏横向滑动喵：禁止父 View 拦截触摸，否则滑到一半就被 DrawerLayout 抢走；

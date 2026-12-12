@@ -396,6 +396,11 @@ class NeoTermActivity : AppCompatActivity(), ServiceConnection, SharedPreference
         startActivity(Intent(this@NeoTermActivity, com.offsec.nhterm.ai.AiSettingsActivity::class.java))
       }
 
+      override fun onOpenAiAgent() {
+        // 工具箱里的兜底入口喵：没悬浮窗权限也能开面板喵
+        com.offsec.nhterm.ai.AiOverlayHost.openPanelDirect(this@NeoTermActivity)
+      }
+
       override fun onAiBubbleToggled() {
         val on = !com.offsec.nhterm.ai.AiConfig.bubbleEnabled(this@NeoTermActivity)
         com.offsec.nhterm.ai.AiConfig.setBubbleEnabled(this@NeoTermActivity, on)
@@ -429,13 +434,18 @@ class NeoTermActivity : AppCompatActivity(), ServiceConnection, SharedPreference
         currentFocus?.clearFocus()
         val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
         imm.hideSoftInputFromWindow(drawerView.windowToken, InputMethodManager.HIDE_NOT_ALWAYS)
-        // 修复触控错位喵：
-        // 以前这里用 LOCK_MODE_LOCKED_OPEN 阻止"横滑关抽屉"，
-        // 但该模式下 DrawerLayout 仍按"可滑动"计算子 View 的触摸坐标，
-        // 面板已滑到位而坐标系还停在滑动前 —— 点 A 却命中 B 喵。
-        // 现在用 UNLOCKED + 内容区自行 disallowIntercept，
-        // 坐标始终是当前真实位置喵。
-        mainDrawer.setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED, GravityCompat.START)
+        // 抽屉打开时锁住拖拽喵。
+        //
+        // 为什么必须锁喵：
+        //   DrawerLayout 的 onInterceptTouchEvent 在子 View 之前执行，
+        //   chips / 分类栏的 requestDisallowInterceptTouchEvent 只能挡住
+        //   MOVE，挡不住父级已经做出的拦截判断 —— 表现就是
+        //   「第一次横滑被抽屉吃掉，得先左滑再右滑才滑得动」喵。
+        //   LOCK_MODE_LOCKED_OPEN 让 DrawerLayout 放弃拖拽判定，
+        //   手势完整交给内部的横向滚动容器喵。
+        //
+        // 抽屉仍可用 X 按钮或点击遮罩关闭喵。
+        mainDrawer.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_OPEN, GravityCompat.START)
       }
 
       override fun onDrawerClosed(drawerView: View) {

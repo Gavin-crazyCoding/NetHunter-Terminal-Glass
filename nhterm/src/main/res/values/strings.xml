@@ -826,4 +826,5 @@
   <string name="ai_overlay_prompt_v2">Allow "display over other apps" so the AI bubble can stay on screen</string>
   <string name="ai_overlay_go_v2">Allow</string>
   <string name="ai_settings_github_hint">This version comes from GitHub — a VPN/accelerator may be needed to download it.</string>
+  <string name="ai_agent_chip">AI Agent</string>
 </resources>

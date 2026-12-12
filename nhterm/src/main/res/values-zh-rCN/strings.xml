@@ -254,4 +254,5 @@
   <string name="ai_overlay_prompt_v2">允许「显示在其他应用上层」，AI 悬浮球才能常驻</string>
   <string name="ai_overlay_go_v2">去开启</string>
   <string name="ai_settings_github_hint">此版本来自 GitHub，下载可能需要加速器喵</string>
+  <string name="ai_agent_chip">AI 助手</string>
 </resources>
