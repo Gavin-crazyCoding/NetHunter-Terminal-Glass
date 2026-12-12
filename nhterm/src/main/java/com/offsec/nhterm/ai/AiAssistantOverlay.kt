@@ -55,6 +55,13 @@ class AiAssistantOverlay(private val context: Context) {
   /** 会话代次：切会话时自增，让旧会话的异步回调失效喵 */
   private var generation = 0
 
+  /** 是否正在生成（防止重复发送 + 显示状态）喵 */
+  private var busy = false
+
+  /** 生成中的动画 timer 喵 */
+  private var busyTicker: Runnable? = null
+  private var busyDots = 0
+
   /** 当前是否展开喵 */
   var isOpen = false
     private set
@@ -304,6 +311,7 @@ class AiAssistantOverlay(private val context: Context) {
   /** 载入一个会话喵 */
   private fun loadSession(id: String) {
     generation++
+    stopBusy()
     currentSessionId = id
     currentTitle = AiSessionStore.list(context)
       .firstOrNull { it["id"] == id }?.get("title")?.toString() ?: "会话"
@@ -454,6 +462,14 @@ class AiAssistantOverlay(private val context: Context) {
   }
 
   private fun sendCurrent() {
+    // 正在生成时不允许再发，避免并发请求把上下文搞乱喵
+    if (busy) {
+      android.widget.Toast.makeText(
+        context, context.getString(com.offsec.nhterm.R.string.ai_busy_wait),
+        android.widget.Toast.LENGTH_SHORT,
+      ).show()
+      return
+    }
     val text = input.text?.toString()?.trim().orEmpty()
     if (text.isEmpty()) return
     input.setText("")
@@ -477,13 +493,17 @@ class AiAssistantOverlay(private val context: Context) {
     if (currentSessionId.isBlank()) newChat(silent = true)
     ensureAgent()
 
-    val bubble = appendBubble("", fromUser = false)
+    // 生成中提示喵：气泡先显示「正在思考…」并带跳动点喵
+    val bubble = appendBubble(context.getString(com.offsec.nhterm.R.string.ai_thinking), fromUser = false)
+    startBusy()
     val sb = StringBuilder()
     val myGen = generation
 
     agent!!.send(text, object : AiAgent.Listener {
       override fun onText(t: String) {
         if (myGen != generation) return
+        // 第一个字到了就停掉「思考中」动画喵
+        stopBusy()
         sb.append(t)
         bubble.text = sb.toString()
         scrollToBottom()
@@ -502,6 +522,7 @@ class AiAssistantOverlay(private val context: Context) {
 
       override fun onDone(fullText: String) {
         if (myGen != generation) return
+        stopBusy()
         statusLine.text = ""
         if (fullText.isBlank() && sb.isEmpty()) {
           bubble.text = context.getString(com.offsec.nhterm.R.string.ai_empty_reply)
@@ -511,6 +532,7 @@ class AiAssistantOverlay(private val context: Context) {
 
       override fun onError(message: String) {
         if (myGen != generation) return
+        stopBusy()
         statusLine.text = ""
         bubble.text = message
         bubble.setTextColor(Color.parseColor(AiDesign.STATUS_WARN))
@@ -550,6 +572,33 @@ class AiAssistantOverlay(private val context: Context) {
   }
 
   // ==================== UI 小工具喵 ====================
+
+  /** 开始「生成中」动画喵 */
+  private fun startBusy() {
+    busy = true
+    busyDots = 0
+    val dots = arrayOf("", ".", "..", "...")
+    val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    val ticker = object : Runnable {
+      override fun run() {
+        if (!busy) return
+        busyDots = (busyDots + 1) % dots.size
+        statusLine.text = context.getString(
+          com.offsec.nhterm.R.string.ai_generating, dots[busyDots]
+        )
+        handler.postDelayed(this, 450)
+      }
+    }
+    busyTicker = ticker
+    handler.post(ticker)
+  }
+
+  /** 停止动画喵 */
+  private fun stopBusy() {
+    busy = false
+    busyTicker = null
+    statusLine.text = ""
+  }
 
   private fun appendBubble(text: String, fromUser: Boolean): TextView {
     val tv = TextView(context).apply {

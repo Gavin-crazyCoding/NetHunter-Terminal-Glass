@@ -13,7 +13,7 @@
   <string name="ai_model_name_hint">模型名称</string>
   <string name="ai_save">保存</string>
   <string name="ai_close">关闭</string>
-  <string name="ai_generating">生成中...</string>
+  <string name="ai_generating">生成中%1$s</string>
   <string name="ai_preset_openai">OpenAI</string>
   <string name="ai_preset_deepseek">DeepSeek</string>
   <string name="ai_msg_config_saved">配置已保存</string>
@@ -246,4 +246,9 @@
   <string name="ai_bubble_chip">悬浮球</string>
   <string name="ai_bubble_on">悬浮球：开</string>
   <string name="ai_bubble_off">悬浮球：关</string>
+  <string name="menu_ai_settings">AI 设置</string>
+  <string name="menu_ai_bubble">AI 悬浮球</string>
+  <string name="ai_settings_summary">API 密钥、模型、服务商、悬浮球</string>
+  <string name="ai_thinking">正在思考…</string>
+  <string name="ai_busy_wait">上一条还在处理中，请稍候喵</string>
 </resources>

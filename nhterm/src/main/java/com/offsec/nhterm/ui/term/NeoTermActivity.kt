@@ -547,6 +547,10 @@ class NeoTermActivity : AppCompatActivity(), ServiceConnection, SharedPreference
       menuInflater.inflate(R.menu.older_menu_main, menu)
     }
 
+    // 同步悬浮球开关的勾选状态喵
+    menu?.findItem(R.id.menu_item_ai_bubble)?.isChecked =
+      com.offsec.nhterm.ai.AiConfig.bubbleEnabled(this)
+
     // 玻璃模式：彻底关掉系统 overflow，改用自己的玻璃菜单喵。
     // 系统菜单的窗口背景由 framework 绘制，改不成"透下层的玻璃"，
     // 所以只能整个替换掉 —— 否则永远会有黑底菜单喵。
@@ -666,6 +670,15 @@ class NeoTermActivity : AppCompatActivity(), ServiceConnection, SharedPreference
       com.offsec.nhterm.tools.GlassMenuPopup.Item(3, getString(R.string.new_bash_session), "＞"),
       com.offsec.nhterm.tools.GlassMenuPopup.Item(4, getString(R.string.new_root_session), "＃"),
       com.offsec.nhterm.tools.GlassMenuPopup.Item(5, getString(R.string.package_settings), "▣"),
+      // 悬浮球开关喵（AI 设置本身在「设置」页里）喵
+      com.offsec.nhterm.tools.GlassMenuPopup.Item(
+        8,
+        getString(
+          if (com.offsec.nhterm.ai.AiConfig.bubbleEnabled(this)) R.string.ai_bubble_on
+          else R.string.ai_bubble_off
+        ),
+        "◉",
+      ),
       com.offsec.nhterm.tools.GlassMenuPopup.Item(6, getString(R.string.settings), "⚙"),
     )
     glassOverflow?.dismiss()
@@ -678,6 +691,16 @@ class NeoTermActivity : AppCompatActivity(), ServiceConnection, SharedPreference
           4 -> addNewRootSession("Root Shell")
           5 -> startActivity(Intent(this, PackageManagerActivity::class.java))
           6 -> startActivity(Intent(this, SettingActivity::class.java))
+          8 -> {
+            val on = !com.offsec.nhterm.ai.AiConfig.bubbleEnabled(this)
+            com.offsec.nhterm.ai.AiConfig.setBubbleEnabled(this, on)
+            com.offsec.nhterm.ai.AiOverlayHost.applyBubbleToggle(this)
+            Toast.makeText(
+              this,
+              if (on) "AI 悬浮球已开启" else "AI 悬浮球已关闭",
+              Toast.LENGTH_SHORT,
+            ).show()
+          }
         }
       }
     }
@@ -685,6 +708,19 @@ class NeoTermActivity : AppCompatActivity(), ServiceConnection, SharedPreference
 
   override fun onOptionsItemSelected(item: MenuItem): Boolean {
     return when (item.itemId) {
+      R.id.menu_item_ai_bubble -> {
+        // 切换悬浮球开关喵（菜单项带勾选状态）喵
+        val on = !com.offsec.nhterm.ai.AiConfig.bubbleEnabled(this)
+        com.offsec.nhterm.ai.AiConfig.setBubbleEnabled(this, on)
+        com.offsec.nhterm.ai.AiOverlayHost.applyBubbleToggle(this)
+        item.isChecked = on
+        Toast.makeText(
+          this,
+          if (on) "AI 悬浮球已开启" else "AI 悬浮球已关闭",
+          Toast.LENGTH_SHORT,
+        ).show()
+        true
+      }
       R.id.menu_item_settings -> {
         startActivity(Intent(this, SettingActivity::class.java))
         true

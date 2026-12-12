@@ -37,6 +37,16 @@
       android:targetPackage="com.offsec.nhterm"/>
   </Preference>
 
+  <!-- AI 设置喵：放在外观相关设置之后、关于之前喵 -->
+  <Preference
+    android:icon="@drawable/ic_customization_white_36dp"
+    android:summary="@string/ai_settings_summary"
+    android:title="@string/menu_ai_settings">
+    <intent
+      android:targetClass="com.offsec.nhterm.ai.AiSettingsActivity"
+      android:targetPackage="com.offsec.nhterm"/>
+  </Preference>
+
   <Preference
     android:icon="@drawable/ic_info_white_36dp"
     android:title="@string/about">

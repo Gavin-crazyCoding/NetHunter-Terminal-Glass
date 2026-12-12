@@ -48,6 +48,12 @@
     app:showAsAction="never"/>
 
   <item
+    android:id="@+id/menu_item_ai_bubble"
+    android:title="@string/menu_ai_bubble"
+    android:checkable="true"
+    app:showAsAction="never"/>
+
+  <item
     android:id="@+id/menu_item_settings"
     android:title="@string/settings"
     app:showAsAction="never"/>

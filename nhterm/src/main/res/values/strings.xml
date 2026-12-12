@@ -11,7 +11,7 @@
   <string name="ai_model_name_hint">Model Name</string>
   <string name="ai_save">Save</string>
   <string name="ai_close">Close</string>
-  <string name="ai_generating">Generating...</string>
+  <string name="ai_generating">Generating%1$s</string>
   <string name="ai_preset_openai">OpenAI</string>
   <string name="ai_preset_deepseek">DeepSeek</string>
   <string name="ai_msg_config_saved">Configuration Saved</string>
@@ -818,4 +818,9 @@
   <string name="ai_bubble_chip">AI Bubble</string>
   <string name="ai_bubble_on">AI Bubble: On</string>
   <string name="ai_bubble_off">AI Bubble: Off</string>
+  <string name="menu_ai_settings">AI Settings</string>
+  <string name="menu_ai_bubble">AI Floating Bubble</string>
+  <string name="ai_settings_summary">API key, model, provider, floating bubble</string>
+  <string name="ai_thinking">Thinking…</string>
+  <string name="ai_busy_wait">Still working on the previous request</string>
 </resources>
