@@ -91,10 +91,27 @@ object RemoteUpdater {
         context.packageManager.getPackageInfo(context.packageName, 0).versionName
       }.getOrDefault("0").removePrefix("v")
 
-      // **两个源都查**喵（主人的要求）：
-      //   官网快、稳；GitHub 全、新。同时查完再比较喵。
-      val official = tryMirror()
-      val github = tryGithub() ?: tryLatestRedirect()
+      // **两个源并行查**喵（主人的要求）：
+      //   官网快、稳；GitHub 全、新。串行查要等两轮网络，
+      //   并行查总耗时只等于慢的那个，切换页面时不会觉得卡喵。
+      var official: ReleaseInfo? = null
+      var github: ReleaseInfo? = null
+      val pool = java.util.concurrent.Executors.newFixedThreadPool(2)
+      try {
+        val fOfficial = pool.submit(java.util.concurrent.Callable { tryMirror() })
+        val fGithub = pool.submit(java.util.concurrent.Callable {
+          tryGithub() ?: tryLatestRedirect()
+        })
+        // 等两个都回来；get 带超时兜底，避免某一路挂死拖住整体喵
+        official = runCatching {
+          fOfficial.get(25, java.util.concurrent.TimeUnit.SECONDS)
+        }.getOrNull()
+        github = runCatching {
+          fGithub.get(25, java.util.concurrent.TimeUnit.SECONDS)
+        }.getOrNull()
+      } finally {
+        pool.shutdownNow()
+      }
 
       if (official == null && github == null) {
         post { listener.onError("无法连接更新服务器") }
@@ -110,13 +127,18 @@ object RemoteUpdater {
       val fromGithub: Boolean
       when {
         official != null && github != null -> {
-          if (isNewer(official.version, github.version)) {
-            picked = official; fromGithub = false
-          } else if (isNewer(github.version, official.version)) {
-            picked = github; fromGithub = true
-          } else {
-            // 版本相同 —— 官网优先喵
-            picked = official; fromGithub = false
+          // 注意参数语义喵：isNewer(a, b) 问的是「b 是否比 a 新」喵。
+          // 之前这里写反了 —— 官网 2026.6.2、GitHub 2026.6.3.4 时
+          // 会误判成「官网更新」，于是永远提示已是最新喵。
+          val githubIsNewer = isNewer(official.version, github.version)
+          val officialIsNewer = isNewer(github.version, official.version)
+          when {
+            githubIsNewer -> { picked = github; fromGithub = true }
+            officialIsNewer -> { picked = official; fromGithub = false }
+            else -> {
+              // 版本相同 —— 官网优先喵（更快、不用加速器）
+              picked = official; fromGithub = false
+            }
           }
         }
         official != null -> {
