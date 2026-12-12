@@ -67,6 +67,9 @@ class AiAssistantOverlay(private val context: Context) {
   /** 生成中已累积的文本喵 */
   private var busyText: StringBuilder? = null
 
+  /** 默认占位标题 —— 和它相同才说明还没起过名字喵 */
+  private val DEFAULT_TITLE = "新会话"
+
   /** 生成中的动画 timer 喵 */
   private var busyHandler: android.os.Handler? = null
   private var busyTicker: Runnable? = null
@@ -599,6 +602,33 @@ class AiAssistantOverlay(private val context: Context) {
 
       override fun onDone(fullText: String) {
         if (myGen != generation) return
+        // 首轮对话结束后给会话起名喵。
+        // 分两步，保证一定有名字喵：
+        //   1) 先本地截取用户第一句话，**立即**写进存储
+        //   2) 再异步请模型概括一个更好的名字覆盖它
+        if (currentTitle == DEFAULT_TITLE && currentSessionId.isNotBlank()) {
+          val sid = currentSessionId
+          val quick = text.trim().replace('\n', ' ')
+            .let { if (it.length > 12) it.take(12) + "…" else it }
+          if (quick.isNotBlank()) {
+            currentTitle = quick
+            AiSessionStore.rename(context, sid, quick)
+            runCatching {
+              java.io.File(context.filesDir, "ai_title.log").appendText(
+                "${System.currentTimeMillis()} local title=$quick\n"
+              )
+            }
+          }
+          // 再让模型优化喵
+          AiTitleGenerator.generate(context, sid, text, fullText) { title ->
+            if (currentSessionId == sid) currentTitle = title
+            runCatching {
+              java.io.File(context.filesDir, "ai_title.log").appendText(
+                "${System.currentTimeMillis()} model title=$title\n"
+              )
+            }
+          }
+        }
         stopBusy()
         // 面板可能被收起过 —— 优先写当前气泡，没有就退回闭包里的那个喵
         val target = busyBubble ?: bubble

@@ -22,6 +22,9 @@ object AiSessionStore {
   private const val KEY_SESSIONS = "sessions"
   private const val KEY_CURRENT = "current_id"
   private const val MAX_SESSIONS = 50
+
+  /** 默认占位标题喵 —— 和它相同表示还没起过名字喵 */
+  const val DEFAULT_TITLE = "新会话"
   private const val KEY_VERSION = "prompt_version"
 
   /**
@@ -114,7 +117,14 @@ object AiSessionStore {
     } else {
       found.put("history", history.toString())
         .put("updated", System.currentTimeMillis())
-      if (title.isNotBlank()) found.put("title", title)
+      // 只有真的改了名才覆盖喵。
+      // 否则标题已经由 AiTitleGenerator 起好了，这里再用默认占位
+      // 「新会话」写回去就把它冲掉了喵。
+      val existing = found.optString("title", "")
+      val isPlaceholder = title.isBlank() || title == DEFAULT_TITLE
+      if (!isPlaceholder || existing.isBlank() || existing == DEFAULT_TITLE) {
+        if (title.isNotBlank()) found.put("title", title)
+      }
     }
 
     // 超量裁剪喵
@@ -138,7 +148,7 @@ object AiSessionStore {
   /** 新建会话喵 */
   fun create(context: Context): String {
     val id = "s_" + System.currentTimeMillis().toString(36)
-    save(context, id, "新会话", JSONArray())
+    save(context, id, DEFAULT_TITLE, JSONArray())
     setCurrentId(context, id)
     return id
   }
@@ -181,9 +191,9 @@ object AiSessionStore {
       val m = history.optJSONObject(i) ?: continue
       if (m.optString("role") == "user") {
         val t = m.optString("content").trim().replace('\n', ' ')
-        return if (t.length > 20) t.take(20) + "…" else t.ifBlank { "新会话" }
+        return if (t.length > 20) t.take(20) + "…" else t.ifBlank { DEFAULT_TITLE }
       }
     }
-    return "新会话"
+    return DEFAULT_TITLE
   }
 }
