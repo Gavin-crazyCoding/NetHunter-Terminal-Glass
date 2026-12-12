@@ -815,4 +815,7 @@
   <string name="ai_settings_fallback_official">Remote unreachable, checking official server…</string>
   <string name="ai_settings_install_root_done">Installed via root. Restart the app to apply.</string>
   <string name="ai_settings_install_failed">Install failed: %1$s</string>
+  <string name="ai_bubble_chip">AI Bubble</string>
+  <string name="ai_bubble_on">AI Bubble: On</string>
+  <string name="ai_bubble_off">AI Bubble: Off</string>
 </resources>

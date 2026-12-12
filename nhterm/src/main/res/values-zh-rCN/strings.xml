@@ -243,4 +243,7 @@
   <string name="ai_settings_fallback_official">远程不可达，正在查官网服务器…</string>
   <string name="ai_settings_install_root_done">已通过 root 静默安装，重启 App 生效喵</string>
   <string name="ai_settings_install_failed">安装失败：%1$s</string>
+  <string name="ai_bubble_chip">悬浮球</string>
+  <string name="ai_bubble_on">悬浮球：开</string>
+  <string name="ai_bubble_off">悬浮球：关</string>
 </resources>

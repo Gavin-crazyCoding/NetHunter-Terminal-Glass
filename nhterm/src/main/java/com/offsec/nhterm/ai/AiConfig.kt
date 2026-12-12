@@ -23,6 +23,7 @@ object AiConfig {
   private const val KEY_MODEL = "model"
   private const val KEY_ONBOARDED = "onboarded"
   private const val KEY_ENABLED = "agent_enabled"
+  private const val KEY_BUBBLE = "bubble_enabled"
   private const val KEY_CONFIRM_DANGER = "confirm_dangerous"
 
   // ==================== 默认值喵 ====================
@@ -128,6 +129,18 @@ object AiConfig {
 
   fun setModel(context: Context, model: String) {
     prefs(context).edit { putString(KEY_MODEL, model.trim()) }
+  }
+
+  /**
+   * 悬浮球开关喵。
+   *
+   * **默认开启** —— 悬浮球是 AI 的唯一入口，
+   * 关掉它之后用户在界面上就找不到 Agent 了喵。
+   */
+  fun bubbleEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_BUBBLE, true)
+
+  fun setBubbleEnabled(context: Context, on: Boolean) {
+    prefs(context).edit { putBoolean(KEY_BUBBLE, on) }
   }
 
   /** Agent 总开关喵 */

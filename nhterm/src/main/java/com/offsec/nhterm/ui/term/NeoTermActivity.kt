@@ -396,6 +396,18 @@ class NeoTermActivity : AppCompatActivity(), ServiceConnection, SharedPreference
         startActivity(Intent(this@NeoTermActivity, com.offsec.nhterm.ai.AiSettingsActivity::class.java))
       }
 
+      override fun onAiBubbleToggled() {
+        val on = !com.offsec.nhterm.ai.AiConfig.bubbleEnabled(this@NeoTermActivity)
+        com.offsec.nhterm.ai.AiConfig.setBubbleEnabled(this@NeoTermActivity, on)
+        com.offsec.nhterm.ai.AiOverlayHost.applyBubbleToggle(this@NeoTermActivity)
+        toolPanel.refreshAiBubbleChip()
+        Toast.makeText(
+          this@NeoTermActivity,
+          if (on) "AI 悬浮球已开启" else "AI 悬浮球已关闭",
+          Toast.LENGTH_SHORT,
+        ).show()
+      }
+
       override fun onThemeToggled() {
         val mode = ThemeManager.toggle()
         applyToolbarTheme()

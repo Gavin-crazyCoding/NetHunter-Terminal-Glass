@@ -51,6 +51,8 @@ class ToolPanelController(
     fun onAppearanceRequested()
     /** AI 设置页喵 */
     fun onAiSettings()
+    /** 切换悬浮球开关喵 */
+    fun onAiBubbleToggled()
     /** 打开图形化代码编辑器喵 */
     fun onOpenEditor()
     fun onCloseRequested()
@@ -63,6 +65,7 @@ class ToolPanelController(
   private val themeButton: TextView = root.findViewById(R.id.tool_panel_theme)
   private val appearanceButton: TextView = root.findViewById(R.id.tool_panel_appearance)
   private val aiSettingsButton: TextView = root.findViewById(R.id.tool_panel_ai_settings)
+  private val aiBubbleButton: TextView = root.findViewById(R.id.tool_panel_ai_bubble)
   private val searchInput: EditText = root.findViewById(R.id.tool_search)
   private val searchClear: ImageView = root.findViewById(R.id.tool_search_clear)
   private val emptyView: TextView = root.findViewById(R.id.tool_empty)
@@ -114,6 +117,9 @@ class ToolPanelController(
     appearanceButton.setOnClickListener { callbacks.onAppearanceRequested() }
     JellyTouch.attach(aiSettingsButton)
     aiSettingsButton.setOnClickListener { callbacks.onAiSettings() }
+    JellyTouch.attach(aiBubbleButton)
+    aiBubbleButton.setOnClickListener { callbacks.onAiBubbleToggled() }
+    refreshAiBubbleChip()
 
     // 分类栏横向滑动喵：禁止父 View 拦截触摸，否则滑到一半就被 DrawerLayout 抢走；
     // 同时在触摸时禁用 DrawerLayout 的边缘滑动，让分类能顺畅左右滑。
@@ -269,6 +275,17 @@ class ToolPanelController(
    * 关键点：必须在面板还没露出来时抓，否则抓到的就是面板自己。
    * 因此由 Activity 在 openDrawer 之前调用本方法，绘制完成后再滑出。
    */
+  /**
+   * 刷新悬浮球 chip 的文字（开/关状态）喵。
+   */
+  fun refreshAiBubbleChip() {
+    val on = com.offsec.nhterm.ai.AiConfig.bubbleEnabled(root.context)
+    aiBubbleButton.text = root.context.getString(
+      if (on) com.offsec.nhterm.R.string.ai_bubble_on
+      else com.offsec.nhterm.R.string.ai_bubble_off
+    )
+  }
+
   /**
    * 只调整当前玻璃底的不透明度，不重新抓背景喵。
    *

@@ -27,9 +27,38 @@ object AiOverlayHost {
    * 这里顺手**确保悬浮球已经挂上** —— 固定按钮去掉之后，
    * 这个可拖动的球是唯一入口，不能等用户点什么才出现喵。
    */
+  /** 是否已经申请过一次悬浮窗权限（只在启动时申请一次）喵 */
+  private var overlayAsked = false
+
   fun bind(activity: Activity) {
     currentActivity = activity
     diag("bind: ${activity.javaClass.simpleName}")
+
+    // 用户关掉了悬浮球开关 —— 什么都不做喵
+    if (!AiConfig.bubbleEnabled(activity)) {
+      diag("bubble disabled by user")
+      if (overlay != null) {
+        overlay?.hideBall()
+        overlay?.closePanel()
+      }
+      return
+    }
+
+    // 启动时自动申请悬浮窗权限喵。
+    // 没有这个权限 WindowManager.addView 会直接抛异常，
+    // 球永远不出现 —— 用户根本不知道该去哪授权喵。
+    val canDraw = AiEntry.canDrawOverlay(activity)
+    if (!canDraw) {
+      // 只在本次会话第一次申请，避免每次切页面都弹喵
+      if (!overlayAsked) {
+        overlayAsked = true
+        diag("requesting overlay permission")
+        AiEntry.requestOverlay(activity)
+      }
+      return
+    }
+    // 用户授权回来了（或本来就有权限）——继续往下建球喵
+    diag("overlay permission ok")
 
     val existing = overlay
     if (existing != null) {
@@ -48,6 +77,25 @@ object AiOverlayHost {
       runCatching { showBall() }
         .onFailure { diag("showBall failed: ${it.message}") }
       diag("ball created")
+    }
+  }
+
+  /**
+   * 悬浮球开关切换后调用喵 —— 立即生效喵。
+   */
+  fun applyBubbleToggle(activity: Activity) {
+    if (AiConfig.bubbleEnabled(activity)) {
+      // 打开：没权限就先申请喵
+      if (!AiEntry.canDrawOverlay(activity)) {
+        AiEntry.requestOverlay(activity)
+        return
+      }
+      bind(activity)
+    } else {
+      // 关闭：收掉球和面板喵
+      overlay?.closePanel()
+      overlay?.hideBall()
+      diag("bubble hidden by toggle")
     }
   }
 
