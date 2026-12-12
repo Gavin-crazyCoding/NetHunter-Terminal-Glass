@@ -90,6 +90,8 @@ object RemoteUpdater {
       val current = runCatching {
         context.packageManager.getPackageInfo(context.packageName, 0).versionName
       }.getOrDefault("0").removePrefix("v")
+      android.util.Log.i("RemoteUpdater", "check started, current=$current")
+      fileLog(context, "check started, current=$current")
 
       // **两个源并行查**喵（主人的要求）：
       //   官网快、稳；GitHub 全、新。串行查要等两轮网络，
@@ -114,6 +116,8 @@ object RemoteUpdater {
       }
 
       if (official == null && github == null) {
+        android.util.Log.w("RemoteUpdater", "both sources failed")
+        fileLog(context, "both sources failed")
         post { listener.onError("无法连接更新服务器") }
         return@execute
       }
@@ -175,6 +179,10 @@ object RemoteUpdater {
         )
       }
 
+      val detail = "done: current=$current official=${official?.version} " +
+        "github=${github?.version} picked=${finalInfo.version} fromGithub=$fromGithub"
+      android.util.Log.i("RemoteUpdater", detail)
+      fileLog(context, detail)
       if (isNewer(current, finalInfo.version)) {
         post { listener.onFound(finalInfo, fromGithub) }
       } else {
@@ -562,6 +570,15 @@ object RemoteUpdater {
       if (lv < cv) return false
     }
     return false
+  }
+
+  /** 写文件日志（ROM 常限制 app 的 logcat 输出）喵 */
+  private fun fileLog(context: Context, msg: String) {
+    runCatching {
+      java.io.File(context.filesDir, "remote_updater.log").appendText(
+        "${System.currentTimeMillis()} $msg\n"
+      )
+    }
   }
 
   private fun post(block: () -> Unit) {

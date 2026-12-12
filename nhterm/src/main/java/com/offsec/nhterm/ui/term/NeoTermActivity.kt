@@ -159,34 +159,128 @@ class NeoTermActivity : AppCompatActivity(), ServiceConnection, SharedPreference
     checkAppUpdateOnStartup()
   }
 
+  /**
+   * 启动时自动检查更新喵。
+   *
+   * 走 [RemoteUpdater] —— **官网 + GitHub 并行查**，
+   * 和「AI 设置 → 检查更新」是同一条逻辑，两边结果一致喵。
+   * 检查是静默的：没新版本不打扰，出错也不弹，只有真的发现新版本才提示喵。
+   */
   private fun checkAppUpdateOnStartup() {
-    AppUpdateChecker.checkForUpdate(this, object : AppUpdateChecker.UpdateCheckListener {
-      override fun onUpdateAvailable(latestVersion: String, downloadUrl: String, releaseNotes: String, detailsUrl: String?) {
-        runOnUiThread {
-          val builder = MaterialAlertDialogBuilder(this@NeoTermActivity)
-          builder.setTitle("发现新版本 $latestVersion")
-          builder.setMessage(releaseNotes)
-          builder.setPositiveButton("立即更新") { _, _ ->
-            startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(downloadUrl)))
+    // 启动检查诊断喵：写文件比 logcat 可靠（部分 ROM 限制 app log 输出）喵
+    runCatching {
+      java.io.File(filesDir, "update_check.log").appendText(
+        "${System.currentTimeMillis()} startup check invoked\n"
+      )
+    }
+    com.offsec.nhterm.utils.RemoteUpdater.check(
+      this,
+      object : com.offsec.nhterm.utils.RemoteUpdater.Listener {
+        override fun onFound(
+          info: com.offsec.nhterm.utils.RemoteUpdater.ReleaseInfo,
+          fromGithub: Boolean,
+        ) {
+          runCatching {
+            java.io.File(filesDir, "update_check.log").appendText(
+              "${System.currentTimeMillis()} FOUND ${info.version} fromGithub=$fromGithub\n"
+            )
           }
-          if (!detailsUrl.isNullOrEmpty()) {
-            builder.setNeutralButton("查看详情") { _, _ ->
-              startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(detailsUrl)))
-            }
+          if (isFinishing || isDestroyed) return
+          runOnUiThread { showStartupUpdateDialog(info, fromGithub) }
+        }
+
+        // 已是最新 / 出错 —— 启动时不打扰用户喵
+        override fun onUpToDate(current: String) {
+          runCatching {
+            java.io.File(filesDir, "update_check.log").appendText(
+              "${System.currentTimeMillis()} up-to-date $current\n"
+            )
           }
-          builder.setNegativeButton("稍后再说", null)
-          builder.show()
+        }
+
+        override fun onError(message: String) {
+          runCatching {
+            java.io.File(filesDir, "update_check.log").appendText(
+              "${System.currentTimeMillis()} error $message\n"
+            )
+          }
         }
       }
+    )
+  }
 
-      override fun onNoUpdateAvailable() {
-        // Do nothing
+  /** 启动时发现新版本的对话框喵 */
+  private fun showStartupUpdateDialog(
+    info: com.offsec.nhterm.utils.RemoteUpdater.ReleaseInfo,
+    fromGithub: Boolean,
+  ) {
+    val hasApk = !info.apkUrl.isNullOrBlank()
+    val msg = buildString {
+      if (fromGithub) {
+        appendLine(getString(R.string.ai_settings_github_hint))
+        appendLine()
       }
+      appendLine(info.notes.take(500))
+    }
 
-      override fun onError(errorMessage: String) {
-        // Do nothing
+    val builder = MaterialAlertDialogBuilder(this)
+      .setTitle("发现新版本 ${info.version}")
+      .setMessage(msg)
+      .setNegativeButton("稍后再说", null)
+
+    if (hasApk) {
+      // 有直链就给「自动更新」——下载完走 root 静默安装喵
+      builder.setPositiveButton("自动更新") { _, _ ->
+        val progress = android.app.ProgressDialog(this).apply {
+          setTitle(getString(R.string.ai_settings_downloading))
+          setMessage(getString(R.string.ai_settings_starting))
+          setProgressStyle(android.app.ProgressDialog.STYLE_HORIZONTAL)
+          max = 100
+          setCancelable(false)
+          show()
+        }
+        com.offsec.nhterm.utils.RemoteUpdater.downloadAndInstall(
+          this, info,
+          object : com.offsec.nhterm.utils.RemoteUpdater.DownloadListener {
+            override fun onProgress(bytes: Long, total: Long) {
+              if (total > 0) {
+                progress.progress = ((bytes * 100) / total).toInt().coerceIn(0, 100)
+                progress.setMessage(
+                  getString(R.string.ai_settings_progress, bytes / 1048576, total / 1048576)
+                )
+              }
+            }
+
+            override fun onDone(file: java.io.File) {
+              progress.dismiss()
+              Toast.makeText(
+                this@NeoTermActivity,
+                getString(R.string.ai_settings_install_hint),
+                Toast.LENGTH_SHORT,
+              ).show()
+            }
+
+            override fun onError(message: String) {
+              progress.dismiss()
+              Toast.makeText(
+                this@NeoTermActivity,
+                getString(R.string.ai_settings_download_failed, message.take(80)),
+                Toast.LENGTH_LONG,
+              ).show()
+            }
+          }
+        )
       }
-    })
+    } else {
+      // 只有发布页 —— 打开浏览器喵
+      builder.setPositiveButton("查看发布页") { _, _ ->
+        runCatching {
+          startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(info.pageUrl)))
+        }
+      }
+    }
+
+    builder.show()
   }
 
   /**
