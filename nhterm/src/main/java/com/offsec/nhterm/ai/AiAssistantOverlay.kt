@@ -58,7 +58,14 @@ class AiAssistantOverlay(private val context: Context) {
   /** 是否正在生成（防止重复发送 + 显示状态）喵 */
   private var busy = false
 
+  /** 正在生成的回复气泡（面板收起再打开时要补回来）喵 */
+  private var busyBubble: TextView? = null
+
+  /** 生成中已累积的文本喵 */
+  private var busyText: StringBuilder? = null
+
   /** 生成中的动画 timer 喵 */
+  private var busyHandler: android.os.Handler? = null
   private var busyTicker: Runnable? = null
   private var busyDots = 0
 
@@ -282,9 +289,24 @@ class AiAssistantOverlay(private val context: Context) {
 
     // 默认恢复上一次的会话喵（除非明确新建了）喵
     restoreLastSession()
+
+    // 会话回放会重建 chatBox —— 如果请求还在跑，把那条气泡补到末尾喵
+    if (busy) {
+      val pending = busyText?.toString().orEmpty()
+      busyBubble = appendBubble(
+        if (pending.isBlank()) context.getString(com.offsec.nhterm.R.string.ai_thinking)
+        else pending,
+        fromUser = false,
+      )
+      resumeBusyIfNeeded()
+    }
   }
 
   fun closePanel() {
+    // 停掉动画再销毁 View，避免 ticker 往已移除的 statusLine 写喵。
+    // 注意：**不清 busy** —— 请求还在跑，重开面板要能继续显示状态喵。
+    busyTicker?.let { runCatching { busyHandler?.removeCallbacks(it) } }
+    busyTicker = null
     panelView?.let { runCatching { wm.removeView(it) } }
     panelView = null
     isOpen = false
@@ -495,8 +517,11 @@ class AiAssistantOverlay(private val context: Context) {
 
     // 生成中提示喵：气泡先显示「正在思考…」并带跳动点喵
     val bubble = appendBubble(context.getString(com.offsec.nhterm.R.string.ai_thinking), fromUser = false)
-    startBusy()
     val sb = StringBuilder()
+    // 记下引用，面板收起再打开时能把这条气泡补回来喵
+    busyBubble = bubble
+    busyText = sb
+    startBusy()
     val myGen = generation
 
     agent!!.send(text, object : AiAgent.Listener {
@@ -523,9 +548,15 @@ class AiAssistantOverlay(private val context: Context) {
       override fun onDone(fullText: String) {
         if (myGen != generation) return
         stopBusy()
+        // 面板可能被收起过 —— 优先写当前气泡，没有就退回闭包里的那个喵
+        val target = busyBubble ?: bubble
+        busyBubble = null
+        busyText = null
         statusLine.text = ""
         if (fullText.isBlank() && sb.isEmpty()) {
-          bubble.text = context.getString(com.offsec.nhterm.R.string.ai_empty_reply)
+          runCatching {
+            target.text = context.getString(com.offsec.nhterm.R.string.ai_empty_reply)
+          }
         }
         scrollToBottom()
       }
@@ -533,6 +564,8 @@ class AiAssistantOverlay(private val context: Context) {
       override fun onError(message: String) {
         if (myGen != generation) return
         stopBusy()
+        busyBubble = null
+        busyText = null
         statusLine.text = ""
         bubble.text = message
         bubble.setTextColor(Color.parseColor(AiDesign.STATUS_WARN))
@@ -578,14 +611,18 @@ class AiAssistantOverlay(private val context: Context) {
     busy = true
     busyDots = 0
     val dots = arrayOf("", ".", "..", "...")
-    val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    val handler = busyHandler ?: android.os.Handler(android.os.Looper.getMainLooper())
+      .also { busyHandler = it }
     val ticker = object : Runnable {
       override fun run() {
         if (!busy) return
         busyDots = (busyDots + 1) % dots.size
-        statusLine.text = context.getString(
-          com.offsec.nhterm.R.string.ai_generating, dots[busyDots]
-        )
+        // 面板可能被收起（statusLine 已销毁）—— 这时只记状态，等重开再画喵
+        runCatching {
+          statusLine.text = context.getString(
+            com.offsec.nhterm.R.string.ai_generating, dots[busyDots]
+          )
+        }
         handler.postDelayed(this, 450)
       }
     }
@@ -596,8 +633,21 @@ class AiAssistantOverlay(private val context: Context) {
   /** 停止动画喵 */
   private fun stopBusy() {
     busy = false
+    busyTicker?.let { runCatching { busyHandler?.removeCallbacks(it) } }
     busyTicker = null
-    statusLine.text = ""
+    runCatching { statusLine.text = "" }
+  }
+
+  /**
+   * 面板重新打开时，把「生成中」状态补回来喵。
+   *
+   * 用户收起面板再打开时，statusLine 是新建的 View，
+   * 之前那个 ticker 已经丢了 —— 所以这里重新挂一次喵。
+   */
+  private fun resumeBusyIfNeeded() {
+    if (!busy) return
+    busyTicker?.let { runCatching { busyHandler?.removeCallbacks(it) } }
+    startBusy()
   }
 
   private fun appendBubble(text: String, fromUser: Boolean): TextView {
