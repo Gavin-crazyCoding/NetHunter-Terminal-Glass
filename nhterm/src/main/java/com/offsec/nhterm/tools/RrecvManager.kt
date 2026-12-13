@@ -155,11 +155,14 @@ object RrecvManager {
   }
 
   /** 停掉监听喵 */
-  fun stop(): Pair<Boolean, String> {
+  fun stop(port: Int = DEFAULT_PORT): Pair<Boolean, String> {
     val (_, out) = NhScripts.suRaw(
       "${busybox()} chroot ${ChrootManager.CHROOT} " +
         "/usr/bin/env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin /bin/bash -c " +
-        shQuote("pkill -f '$CHROOT_BIN' 2>/dev/null; echo done")
+        shQuote(
+          "pkill -9 -x rrecv 2>/dev/null; " +
+            "fuser -k -9 $port/tcp 2>/dev/null; echo done"
+        )
     )
     return true to "已停止"
   }

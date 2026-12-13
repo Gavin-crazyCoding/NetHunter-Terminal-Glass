@@ -454,18 +454,16 @@ class NeoTermActivity : AppCompatActivity(), ServiceConnection, SharedPreference
       }
 
       override fun onGraphicTool(tool: GraphicTools.GraphicTool) {
-        // 反弹 Shell 接收端喵：先把 rrecv 从 assets 部署进 chroot，
-        // 用户不用自己去拷二进制、也不用手动 chmod 喵。
+        // 反弹 Shell 接收端喵：不走「把命令送进当前终端」那条路喵。
+        //
+        // 为什么喵：rrecv 用 stdin/stdout 跟 socket 双向转发，
+        // **必须独占一个真终端**。用 setsid 把它扔后台，它拿不到
+        // 可读的 stdin，目标机连上来也没法交互，而且当前终端会立刻
+        // 回到提示符，看起来像「什么都没发生」喵。
+        // 所以这里新开一个专用 Kali 会话，让 rrecv 在前台跑喵。
         if (tool.id == "rrecv") {
-          com.offsec.nhterm.tools.RrecvManager.ensureDeployed(this@NeoTermActivity) { ok, msg ->
-            if (!ok) {
-              androidx.appcompat.app.AlertDialog.Builder(this@NeoTermActivity)
-                .setTitle("接收端部署失败")
-                .setMessage(msg)
-                .setPositiveButton("知道了", null)
-                .show()
-            }
-          }
+          startRrecvSession()
+          return
         }
         // 代码编辑器走独立 Activity 喵
         if (tool.id == "editor") {
@@ -1409,6 +1407,71 @@ class NeoTermActivity : AppCompatActivity(), ServiceConnection, SharedPreference
 
     addNewTab(tab, createRevealAnimation())
     switchToSession(tab)
+  }
+
+  /**
+   * 开一个专用会话跑 rrecv 喵。
+   *
+   * rrecv 必须前台独占终端才能双向转发，所以这里：
+   *   1. 先把二进制部署进 chroot（异步，失败就提示）
+   *   2. 新建一个 Kali 会话，initialCommand 直接前台执行 rrecv
+   * 这样目标机连上来就能像 nc -lvnp 一样直接敲命令喵。
+   */
+  private fun startRrecvSession() {
+    com.offsec.nhterm.tools.RrecvManager.ensureDeployed(this) { ok, msg ->
+      if (!ok) {
+        androidx.appcompat.app.AlertDialog.Builder(this)
+          .setTitle("接收端部署失败")
+          .setMessage(msg)
+          .setPositiveButton("知道了", null)
+          .show()
+        return@ensureDeployed
+      }
+      createRrecvTab()
+    }
+  }
+
+  /** 真正创建那个前台跑 rrecv 的标签页喵 */
+  private fun createRrecvTab() {
+    val sysarch = System.getProperty("os.arch")
+    val sessionCallback = TermSessionCallback()
+    val viewClient = TermViewClient(this)
+    val port = com.offsec.nhterm.tools.RrecvManager.DEFAULT_PORT
+
+    val parameter = ShellParameter()
+      .callback(sessionCallback)
+      .executablePath("/data/data/com.offsec.nhterm/files/usr/bin_$sysarch/kali")
+      // 关键喵：initialCommand 会在会话启动后写进终端，
+      // rrecv 就绑在这个会话的 pty 上，stdin/stdout 都是真的终端喵。
+      .initialCommand(
+        "export PATH=/usr/bin:/bin:/usr/sbin:/sbin; " +
+          // 先清掉可能还占着端口的残留进程喵 ——
+          // 上一次会话被强杀时 rrecv 可能还挂着，直接启动会 Bind 失败喵。
+          "echo '[*] 清理端口 $port 占用...'; " +
+          // 只杀「正好是 /tmp/rrecv」的进程喵。
+          // 用 pkill -f 会把包含这串字符的父 shell 一起杀掉，
+          // 结果连带把自己的会话也干掉（实测被 SIGKILL）喵。
+          "pkill -9 -x rrecv 2>/dev/null; " +
+          // 再按端口清理残党，同样用 -x 精确匹配喵
+          "(command -v fuser >/dev/null && fuser -k -9 $port/tcp 2>/dev/null) || true; " +
+          "sleep 1; " +
+          "cd /tmp && exec /tmp/rrecv $port"
+      )
+
+    val session = termService!!.createTermSession(parameter)
+    session.mSessionName = "rrecv :$port"
+
+    val tab = createTab(session.mSessionName) as TermTab
+    tab.termData.initializeSessionWith(session, sessionCallback, viewClient)
+
+    addNewTab(tab, createRevealAnimation())
+    switchToSession(tab)
+
+    Toast.makeText(
+      this,
+      "rrecv 已在前台监听 $port 端口，目标机反弹过来即可交互",
+      Toast.LENGTH_LONG,
+    ).show()
   }
 
   private fun addNewNetHunterSession(sessionName: String?) {

@@ -29,7 +29,6 @@ import de.mrapp.android.tabswitcher.Tab
 import de.mrapp.android.tabswitcher.TabSwitcher
 import de.mrapp.android.tabswitcher.TabSwitcherDecorator
 import org.greenrobot.eventbus.EventBus
-import java.util.WeakHashMap
 
 /**
  * @author kiva
@@ -121,29 +120,23 @@ class NeoTabDecorator(val context: NeoTermActivity) : TabSwitcherDecorator() {
         val termTab = tab as TermTab
         termTab.toolbar = toolbar
 
-        // 性能喵：原来这里连续调用三次 findViewById，
-        // 每次都从根节点深度遍历整棵树；再加上每次切换都无条件
-        // 重新 apply 背景、重设透明度、重绑终端视图 ——
-        // 标签一多、视图一复杂，切换就会明显卡顿喵。
-        // 现在：用缓存标签取一次，且**同一会话已经绑过就不重复绑**喵。
-        val terminalView = findViewByIdCached<TerminalView>(view, R.id.terminal_view)
+        // 注意喵：这里**每次都无条件重绑**，不要加「已绑定就跳过」的优化喵。
+        // 原因：TabSwitcher 会**复用同一个 View 实例**来展示不同标签页，
+        // 于是「这个 View 已经绑过某个会话」不等于「现在要显示的就是那个会话」。
+        // 跳过重绑会让新会话继续显示上一个会话的内容 ——
+        // 表现就是同时出现多个看起来一样的终端喵。
+        val terminalView = findViewById<TerminalView>(R.id.terminal_view)
           ?: return
 
         if (isQuickPreview) {
           bindTerminalView(termTab, terminalView, null)
         } else {
-          // 只在首次显示这个会话时才做重活喵
-          val alreadyBound = termTab.boundTerminalView === terminalView
-          if (!alreadyBound) {
-            val bg = findViewByIdCached<com.offsec.nhterm.tools.TerminalBackgroundView>(
-              view, R.id.term_background)
-            bg?.apply()
-            applyTerminalAlpha(terminalView)
+          findViewById<com.offsec.nhterm.tools.TerminalBackgroundView>(
+            R.id.term_background)?.apply()
+          applyTerminalAlpha(terminalView)
 
-            val extraKeysView = findViewByIdCached<ExtraKeysView>(view, R.id.extra_keys)
-            bindTerminalView(termTab, terminalView, extraKeysView)
-            termTab.boundTerminalView = terminalView
-          }
+          val extraKeysView = findViewById<ExtraKeysView>(R.id.extra_keys)
+          bindTerminalView(termTab, terminalView, extraKeysView)
           terminalView.requestFocus()
         }
       }
@@ -162,25 +155,6 @@ class NeoTabDecorator(val context: NeoTermActivity) : TabSwitcherDecorator() {
           "preview=$isQuickPreview ms=$ms\n")
     }
   }
-
-  /** 每个 View 一棵缓存，避免反复深度遍历喵 */
-  private val viewCache = HashMap<Int, WeakHashMap<View, View>>()
-
-  /**
-   * 带缓存的 findViewById 喵。
-   *
-   * 切换标签时同一个 View 上会反复找相同的子控件，
-   * 每次都走一遍 findViewTraversal 很浪费喵。
-   */
-  @Suppress("UNCHECKED_CAST")
-  private fun <T : View> findViewByIdCached(root: View, id: Int): T? {
-    val perRoot = viewCache.getOrPut(id) { WeakHashMap() }
-    (perRoot[root] as? T)?.let { return it }
-    val found = root.findViewById<T>(id)
-    if (found != null) perRoot[root] = found
-    return found
-  }
-
   @RequiresApi(Build.VERSION_CODES.N)
   private fun bindXSessionView(tab: XSessionTab) {
     val sessionData = tab.sessionData ?: return
@@ -341,13 +315,6 @@ class TermTab(title: CharSequence) : NeoTab(title), TermUiPresenter {
   var termData = TermSessionData()
   var toolbar: Toolbar? = null
 
-  /**
-   * 已经绑定过的 TerminalView 喵。
-   *
-   * 切换标签时如果还是同一个 View，就跳过重绑 ——
-   * 重绑会重新设置 emulator、重置缩放、重算尺寸，很费时间喵。
-   */
-  var boundTerminalView: TerminalView? = null
 
   fun updateColorScheme() {
     val colorSchemeManager = ComponentManager.getComponent<ColorSchemeComponent>()
