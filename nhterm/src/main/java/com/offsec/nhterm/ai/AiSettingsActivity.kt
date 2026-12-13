@@ -320,7 +320,7 @@ class AiSettingsActivity : AppCompatActivity() {
         appendLine(getString(R.string.ai_settings_github_hint))
         appendLine()
       }
-      appendLine(info.notes.take(800))
+      appendLine(info.notes.take(2000))
       if (hasApk && info.apkSize > 0) {
         appendLine()
         appendLine(getString(R.string.ai_settings_apk_size, info.apkSize / 1024 / 1024))

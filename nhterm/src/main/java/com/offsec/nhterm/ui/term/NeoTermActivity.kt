@@ -66,6 +66,12 @@ class NeoTermActivity : AppCompatActivity(), ServiceConnection, SharedPreference
   companion object {
     const val KEY_NO_RESTORE = "no_restore"
     const val REQUEST_SETUP = 22313
+
+    /** 果冻动画时长喵 —— 比默认略短，避免「慢」的错觉喵 */
+    private const val JELLY_DURATION_MS = 320L
+
+    /** 回弹张力喵：1.0 以上会明显过冲，0.9 刚好有弹性但不夸张喵 */
+    private const val JELLY_TENSION = 0.9f
   }
 
   lateinit var tabSwitcher: TabSwitcher
@@ -220,12 +226,34 @@ class NeoTermActivity : AppCompatActivity(), ServiceConnection, SharedPreference
         appendLine(getString(R.string.ai_settings_github_hint))
         appendLine()
       }
-      appendLine(info.notes.take(500))
+      appendLine(info.notes.take(2000))
+    }
+
+    // release 说明可能很长 —— 放进可滚动的 TextView，
+    // 否则对话框会把内容截掉，用户看不到完整的更新内容喵。
+    val msgView = android.widget.TextView(this).apply {
+      text = msg
+      textSize = 14f
+      setPadding(
+        (20 * resources.displayMetrics.density).toInt(),
+        (8 * resources.displayMetrics.density).toInt(),
+        (20 * resources.displayMetrics.density).toInt(),
+        (8 * resources.displayMetrics.density).toInt(),
+      )
+      setTextIsSelectable(true)
+    }
+    val scroll = android.widget.ScrollView(this).apply {
+      addView(msgView)
+      // 限制最大高度，避免超长说明把对话框撑出屏幕喵
+      layoutParams = android.view.ViewGroup.LayoutParams(
+        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+        (resources.displayMetrics.heightPixels * 0.45).toInt(),
+      )
     }
 
     val builder = MaterialAlertDialogBuilder(this)
       .setTitle("发现新版本 ${info.version}")
-      .setMessage(msg)
+      .setView(scroll)
       .setNegativeButton("稍后再说", null)
 
     if (hasApk) {
@@ -1547,8 +1575,19 @@ class NeoTermActivity : AppCompatActivity(), ServiceConnection, SharedPreference
       y = location[1] + view.height / 2f
     }
 
-    return RevealAnimation.Builder().setX(x).setY(y).create()
+    // 果冻质感喵：
+    //   默认 RevealAnimation 用系统默认时长和线性/减速插值，展开时有点「硬」，
+    //   和整个 App 的流体玻璃调性不搭喵。
+    //   这里换成带轻微回弹的弹性曲线，配合缩短一点的时长，
+    //   既 Q 弹又不拖沓 —— 弹过头会显得廉价，所以张力只给 0.9 喵。
+    return RevealAnimation.Builder()
+      .setX(x)
+      .setY(y)
+      .setDuration(JELLY_DURATION_MS)
+      .setInterpolator(android.view.animation.OvershootInterpolator(JELLY_TENSION))
+      .create()
   }
+
 
   private fun getNavigationMenuItem(): View? {
     val toolbars = tabSwitcher.toolbars

@@ -459,16 +459,93 @@ object RemoteUpdater {
     }
 
     // 一个都没探到也别放弃 —— 用最可能的那个，下载时再兜底喵
+    // API 被限频时也要把 release 说明拉下来喵 ——
+    // 走公开的 release 页面 HTML，把 markdown 正文抠出来喵。
+    val notes = tryFetchReleaseNotes(tag).ifBlank { "版本 $version" }
+
     ReleaseInfo(
       version = version,
       tagName = tag,
       apkUrl = pickedUrl ?: "https://github.com/$OWNER/$REPO/releases/download/$tag/nhterm-glass-$version-release.apk",
       apkName = pickedName ?: "nhterm-glass-$version-release.apk",
       apkSize = 0L,
-      notes = "版本 $version",
+      notes = notes,
       pageUrl = "https://github.com/$OWNER/$REPO/releases/tag/$tag",
     )
   }.getOrNull()
+
+  /**
+   * 从 release 页面 HTML 里抠出说明正文喵。
+   *
+   * 为什么不用 API 喵：API 未认证只有 60 次/小时，
+   * 这条路径本来就是「API 挂了才走」的兜底，所以用网页喵。
+   * GitHub 把 release 正文放在 `<div class="markdown-body ...">` 里喵。
+   */
+  private fun tryFetchReleaseNotes(tag: String): String = runCatching {
+    val url = "https://github.com/$OWNER/$REPO/releases/tag/$tag"
+    val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+      connectTimeout = 12000
+      readTimeout = 12000
+      instanceFollowRedirects = true
+      setRequestProperty("User-Agent", "Mozilla/5.0 nhterm-glass")
+      setRequestProperty("Accept", "text/html")
+    }
+    if (conn.responseCode !in 200..299) {
+      conn.disconnect()
+      return ""
+    }
+    val html = conn.inputStream.bufferedReader().use { it.readText() }
+    conn.disconnect()
+
+    // 取第一个 markdown-body 区块喵
+    val startMark = "markdown-body"
+    val i = html.indexOf(startMark)
+    if (i < 0) return ""
+    val open = html.indexOf('>', i)
+    if (open < 0) return ""
+    // 从 open 之后按 div 层级配平找结束喵
+    var depth = 1
+    var j = open + 1
+    var end = -1
+    while (j < html.length) {
+      val nextOpen = html.indexOf("<div", j)
+      val nextClose = html.indexOf("</div", j)
+      if (nextClose < 0) break
+      if (nextOpen in 0 until nextClose) {
+        depth++
+        j = nextOpen + 4
+      } else {
+        depth--
+        if (depth == 0) { end = nextClose; break }
+        j = nextClose + 5
+      }
+    }
+    if (end < 0) return ""
+    stripHtml(html.substring(open + 1, end))
+  }.getOrDefault("")
+
+  /** 把 HTML 片段转成纯文本（保留换行和列表）喵 */
+  private fun stripHtml(src: String): String {
+    var t = src
+    // 换行类标签先变行符喵
+    t = t.replace(Regex("(?i)<br\\s*/?>"), "\n")
+    t = t.replace(Regex("(?i)</(p|div|h[1-6]|li|tr)>"), "\n")
+    t = t.replace(Regex("(?i)<li[^>]*>"), "- ")
+    t = t.replace(Regex("(?i)<h[1-6][^>]*>"), "\n## ")
+    // 去掉其余标签喵
+    t = t.replace(Regex("<[^>]+>"), "")
+    // HTML 实体喵
+    t = t.replace("&nbsp;", " ")
+      .replace("&amp;", "&")
+      .replace("&lt;", "<")
+      .replace("&gt;", ">")
+      .replace("&quot;", "\"")
+      .replace("&#39;", "'")
+    // 压掉多余空行喵
+    t = t.lines().map { it.trimEnd() }.joinToString("\n")
+    t = t.replace(Regex("\n{3,}"), "\n\n")
+    return t.trim().take(3000)
+  }
 
   /** 快速 HEAD 探测资产是否存在喵 */
   private fun headOk(url: String): Boolean = runCatching {

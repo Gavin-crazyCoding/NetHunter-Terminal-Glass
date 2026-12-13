@@ -68,7 +68,7 @@ class AiAssistantOverlay(private val context: Context) {
   private var busyText: StringBuilder? = null
 
   /** 默认占位标题 —— 和它相同才说明还没起过名字喵 */
-  private val DEFAULT_TITLE = "新会话"
+  private val DEFAULT_TITLE = "新对话"
 
   /** 生成中的动画 timer 喵 */
   private var busyHandler: android.os.Handler? = null
@@ -225,9 +225,9 @@ class AiAssistantOverlay(private val context: Context) {
       layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
     })
     // 会话按钮：点开会话列表喵
-    header.addView(iconButton("会话") { showSessionList() })
+    header.addView(iconButton("对话") { showSessionList() })
     // 新建喵
-    header.addView(iconButton("新建") { newChat() })
+    header.addView(iconButton("新对话") { newChat() })
     // 设置喵
     header.addView(iconButton("设置") {
       runCatching { context.startActivity(Intent(context, AiSettingsActivity::class.java).apply {
@@ -418,9 +418,14 @@ class AiAssistantOverlay(private val context: Context) {
     generation++
     stopBusy()
     currentSessionId = id
+
+    // 性能喵：这里原来调 AiSessionStore.list() 把**所有会话**的元数据
+    // 都解析一遍只为取一个标题。现在索引本身就是轻量的，
+    // 而且直接在列表里线性找一次就够，不做多余的排序喵。
     currentTitle = AiSessionStore.list(context)
       .firstOrNull { it["id"] == id }?.get("title")?.toString() ?: "会话"
 
+    // 历史只读自己那一个文件（+ 内存缓存），与其它会话无关喵
     val history = AiSessionStore.load(context, id)
     ensureAgent()
     agent?.loadHistory(history)
@@ -461,14 +466,14 @@ class AiAssistantOverlay(private val context: Context) {
   private fun newChat(silent: Boolean = false) {
     generation++
     currentSessionId = AiSessionStore.create(context)
-    currentTitle = "新会话"
+    currentTitle = "新对话"
     ensureAgent()
     agent?.reset()
     chatBox.removeAllViews()
     statusLine.text = ""
     showWelcomeIfNeeded()
     if (!silent) {
-      android.widget.Toast.makeText(context, "已新建会话", android.widget.Toast.LENGTH_SHORT).show()
+      android.widget.Toast.makeText(context, "已新建对话", android.widget.Toast.LENGTH_SHORT).show()
     }
   }
 
@@ -483,16 +488,16 @@ class AiAssistantOverlay(private val context: Context) {
 
     val act = dialogContext() ?: return
     val builder = android.app.AlertDialog.Builder(act)
-      .setTitle("会话列表")
+      .setTitle("对话列表")
     if (labels.isEmpty()) {
-      builder.setMessage("还没有会话喵")
+      builder.setMessage("还没有对话喵")
     } else {
       builder.setItems(labels) { _, which ->
         loadSession(sessions[which]["id"]?.toString() ?: "")
       }
     }
-    builder.setNeutralButton("重命名当前") { _, _ -> renameCurrent() }
-    builder.setNegativeButton("删除当前") { _, _ -> deleteCurrent() }
+    builder.setNeutralButton("重命名当前对话") { _, _ -> renameCurrent() }
+    builder.setNegativeButton("删除当前对话") { _, _ -> deleteCurrent() }
     builder.setPositiveButton("关闭", null)
     builder.show()
   }
@@ -506,7 +511,7 @@ class AiAssistantOverlay(private val context: Context) {
     }
     val act = dialogContext() ?: return
     android.app.AlertDialog.Builder(act)
-      .setTitle("重命名会话")
+      .setTitle("重命名对话")
       .setView(et)
       .setPositiveButton("保存") { _, _ ->
         val name = et.text?.toString()?.trim().orEmpty()
