@@ -454,6 +454,19 @@ class NeoTermActivity : AppCompatActivity(), ServiceConnection, SharedPreference
       }
 
       override fun onGraphicTool(tool: GraphicTools.GraphicTool) {
+        // 反弹 Shell 接收端喵：先把 rrecv 从 assets 部署进 chroot，
+        // 用户不用自己去拷二进制、也不用手动 chmod 喵。
+        if (tool.id == "rrecv") {
+          com.offsec.nhterm.tools.RrecvManager.ensureDeployed(this@NeoTermActivity) { ok, msg ->
+            if (!ok) {
+              androidx.appcompat.app.AlertDialog.Builder(this@NeoTermActivity)
+                .setTitle("接收端部署失败")
+                .setMessage(msg)
+                .setPositiveButton("知道了", null)
+                .show()
+            }
+          }
+        }
         // 代码编辑器走独立 Activity 喵
         if (tool.id == "editor") {
           val intent = Intent(this@NeoTermActivity, com.offsec.nhterm.ui.editor.EditorActivity::class.java)

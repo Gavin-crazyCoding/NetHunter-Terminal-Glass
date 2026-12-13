@@ -216,6 +216,34 @@ object GraphicTools {
       commandTemplate = { v -> v["path"]?.takeIf { it.isNotBlank() } ?: "" },
     ),
 
+    // ---- 反弹 Shell 接收端（rrecv）喵 ----
+    // 配合 SakuraFrp / frpc 等 TCP 隧道使用喵：
+    //   本机 rrecv 监听 -> 隧道映射成公网地址 -> 目标机反弹过来喵
+    GraphicTool(
+      id = "rrecv",
+      nameZh = "反弹 Shell 接收端",
+      nameEn = "Reverse Shell Receiver",
+      descZh = "在 Kali 内监听端口，配合 SakuraFrp/frpc 隧道接管反弹回来的 shell",
+      descEn = "Listen inside Kali; pair with a SakuraFrp/frpc tunnel to catch reverse shells",
+      fields = listOf(
+        Field.Select(
+          "action", "操作", "Action",
+          listOf("start", "stop", "status"), "start"
+        ),
+        Field.Text("port", "监听端口", "Listen port", "4444", "4444"),
+      ),
+      commandTemplate = { v ->
+        val port = v["port"]?.takeIf { it.isNotBlank() }?.toIntOrNull() ?: 4444
+        when (v["action"]) {
+          "stop" -> "pkill -f /tmp/rrecv 2>/dev/null; echo rrecv stopped"
+          "status" -> "ps -ef | grep -v grep | grep /tmp/rrecv || echo 'rrecv not running'"
+          else -> "export PATH=/usr/bin:/bin:/usr/sbin:/sbin; " +
+            "cd /tmp && setsid /tmp/rrecv $port >/tmp/rrecv.log 2>&1 </dev/null & " +
+            "sleep 1; cat /tmp/rrecv.log"
+        }
+      },
+    ),
+
     // ---- 自定义命令（对齐 NHLauncher NewToolDialog）喵 ----
     GraphicTool(
       id = "custom",
