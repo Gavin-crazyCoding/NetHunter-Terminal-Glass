@@ -51,7 +51,7 @@ class TermViewClient(val context: Context) :
   }
 
   override fun shouldBackButtonBeMappedToEscape(): Boolean {
-    val shellSession = termSessionData?.termSession as ShellTermSession? ?: return false
+    val shellSession = termSessionData?.termSession as? ShellTermSession ?: return false
     return shellSession.shellProfile.enableBackKeyToEscape
   }
 
@@ -224,7 +224,8 @@ class TermViewClient(val context: Context) :
       return false
     }
 
-    val shellSession = termSessionData?.termSession as ShellTermSession? ?: return false
+    // SSH 会话不是 ShellTermSession，直接跳过虚拟键特殊处理喵
+    val shellSession = termSessionData?.termSession as? ShellTermSession ?: return false
 
     // Volume keys as special keys
     val volumeAsSpecialKeys = shellSession.shellProfile.enableSpecialVolumeKeys
@@ -261,7 +262,7 @@ class TermViewClient(val context: Context) :
 
   private fun updateExtraKeysVisibility(): Boolean {
     val extraKeysView = termSessionData?.extraKeysView ?: return false
-    val shellSession = termSessionData?.termSession as ShellTermSession? ?: return false
+    val shellSession = termSessionData?.termSession as? ShellTermSession ?: return false
 
     return if (shellSession.shellProfile.enableExtraKeys) {
       extraKeysView.visibility = View.VISIBLE
@@ -321,13 +322,23 @@ class TermSessionCallback : TerminalSession.SessionChangedCallback {
 
   override fun onBell(session: TerminalSession?) {
     val termView = termSessionData?.termView ?: return
-    val shellSession = session as ShellTermSession
+    // SSH 会话没有 ShellProfile，响铃时用默认行为喵
+    val shellSession = session as? ShellTermSession
 
     if (bellController == null) {
       bellController = BellController()
     }
 
-    bellController?.bellOrVibrate(termView.context, shellSession)
+    if (shellSession != null) {
+      bellController?.bellOrVibrate(termView.context, shellSession)
+    } else {
+      // SSH 会话没有 shellProfile，直接震动一下喵
+      runCatching {
+        val vib = termView.context.getSystemService(android.content.Context.VIBRATOR_SERVICE)
+          as? android.os.Vibrator
+        vib?.vibrate(80)
+      }
+    }
   }
 
   override fun onColorsChanged(session: TerminalSession?) {

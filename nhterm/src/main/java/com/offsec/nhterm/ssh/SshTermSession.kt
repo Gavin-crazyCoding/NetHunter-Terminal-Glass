@@ -26,6 +26,7 @@ import java.lang.reflect.Field
 class SshTermSession(
   private val target: SshTarget,
   changeCallback: SessionChangedCallback,
+  private val context: android.content.Context? = null,
 ) : TerminalSession("", "", null, null, changeCallback) {
 
   private var jsch: JSch? = null
@@ -85,18 +86,29 @@ class SshTermSession(
       val j = JSch()
       jsch = j
 
-      // 私钥喵（可选）—— JSch 要文件路径，先落临时文件喵
-      if (target.privateKey.isNotBlank()) {
+      // 私钥喵（可选）—— 优先用 keyPath（可指向 chroot 里的 ~/.ssh/id_ed25519，
+      // 用 root 读出来），其次用内联的 privateKey 喵。
+      var keyFilePath: String? = null
+      if (target.keyPath.isNotBlank() && context != null) {
+        keyFilePath = SshKeyResolver.resolve(context, target.keyPath)
+        if (keyFilePath == null) {
+          appendText("\r\n[警告] 无法读取私钥 ${target.keyPath}，尝试密码登录\r\n")
+        }
+      }
+      if (keyFilePath == null && target.privateKey.isNotBlank()) {
         val keyFile = java.io.File(
           java.io.File(System.getProperty("java.io.tmpdir") ?: "/data/local/tmp"),
           "nhterm_ssh_key_${System.currentTimeMillis()}"
         )
         keyFile.writeText(target.privateKey)
         runCatching { keyFile.deleteOnExit() }
+        keyFilePath = keyFile.absolutePath
+      }
+      if (keyFilePath != null) {
         if (target.passphrase.isNotBlank()) {
-          j.addIdentity(target.user, keyFile.absolutePath, target.passphrase.toByteArray())
+          j.addIdentity(target.user, keyFilePath, target.passphrase.toByteArray())
         } else {
-          j.addIdentity(target.user, keyFile.absolutePath)
+          j.addIdentity(target.user, keyFilePath)
         }
       }
 

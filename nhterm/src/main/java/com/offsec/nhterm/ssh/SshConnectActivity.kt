@@ -2,7 +2,6 @@ package com.offsec.nhterm.ssh
 
 import android.content.Intent
 import android.os.Bundle
-import android.view.View
 import android.widget.EditText
 import androidx.appcompat.app.AppCompatActivity
 import com.offsec.nhterm.dolphy.GlassUi
@@ -13,6 +12,9 @@ import com.offsec.nhterm.dolphy.GlassUi
  * 填主机/端口/用户名/密码（或私钥），点「连接」：
  *   - 打开 SSH 终端标签页（走 NeoTermActivity 的 SSH 会话）
  *   - 也可以直接进双栏 SFTP 文件管理器喵
+ *
+ * 私钥可以直接填 Kali chroot 里的路径，比如 /root/.ssh/id_ed25519，
+ * 连接时用 root 读出来交给 JSch 喵。
  */
 class SshConnectActivity : AppCompatActivity() {
 
@@ -21,6 +23,7 @@ class SshConnectActivity : AppCompatActivity() {
   private lateinit var userEt: EditText
   private lateinit var passEt: EditText
   private lateinit var keyEt: EditText
+  private lateinit var keyPathEt: EditText
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -29,6 +32,18 @@ class SshConnectActivity : AppCompatActivity() {
 
     page.content.addView(GlassUi.note(this,
       "填好连接信息后，可以直接开 SSH 终端，也可以打开双栏 SFTP 文件管理器喵。"))
+
+    // 历史连接喵（点一下直接填好）
+    val history = SshConnectionStore.list(this)
+    if (history.isNotEmpty()) {
+      val names = history.map { "${it.user}@${it.host}:${it.port}" }.toTypedArray()
+      page.content.addView(GlassUi.buttonGhost(this, "最近连接（${history.size}）") {
+        androidx.appcompat.app.AlertDialog.Builder(this)
+          .setTitle("选择历史连接")
+          .setItems(names) { _, which -> fillForm(history[which]) }
+          .show()
+      })
+    }
 
     val card = GlassUi.card(this)
 
@@ -48,24 +63,51 @@ class SshConnectActivity : AppCompatActivity() {
     passEt = pass
     card.addView(passWrap)
 
-    val (keyWrap, key) = GlassUi.input(this, "私钥（可选）", "粘贴 PEM 私钥", "", false)
+    val (keyWrap, key) = GlassUi.input(this, "私钥内容（可选）", "粘贴 PEM 私钥", "", false)
     keyEt = key
     card.addView(keyWrap)
+
+    val (keyPathWrap, keyPath) = GlassUi.input(
+      this, "私钥路径（可选）", "/root/.ssh/id_ed25519",
+      "/root/.ssh/id_ed25519", false,
+    )
+    keyPathEt = keyPath
+    card.addView(keyPathWrap)
 
     page.content.addView(GlassUi.spaced(this, card))
 
     page.content.addView(GlassUi.button(this, "连接 · 打开 SSH 终端") {
       val target = readTarget()
-      if (target != null) startTerminal(target)
+      if (target != null) {
+        SshConnectionStore.save(this, target)
+        startTerminal(target)
+      }
     })
 
     page.content.addView(GlassUi.buttonGhost(this, "连接 · 打开 SFTP 文件管理") {
       val target = readTarget()
-      if (target != null) startSftp(target)
+      if (target != null) {
+        SshConnectionStore.save(this, target)
+        startSftp(target)
+      }
     })
 
     page.content.addView(GlassUi.note(this,
-      "提示喵：连接成功后，SSH 终端会作为一个新的标签页出现，可以随时切回来喵。"))
+      "提示喵：私钥路径可以填 Kali 里的 /root/.ssh/id_ed25519，会用 root 读取喵。" +
+        "连接成功后，SSH 终端会作为一个新的标签页出现，可以随时切回来喵。"))
+
+    // 自动填入最近一次连接喵
+    SshConnectionStore.last(this)?.let { fillForm(it) }
+  }
+
+  /** 把一条配置填进表单喵 */
+  private fun fillForm(t: SshTarget) {
+    hostEt.setText(t.host)
+    portEt.setText(t.port.toString())
+    userEt.setText(t.user)
+    passEt.setText(t.password)
+    keyEt.setText(t.privateKey)
+    keyPathEt.setText(t.keyPath)
   }
 
   /** 读表单喵 */
@@ -83,6 +125,7 @@ class SshConnectActivity : AppCompatActivity() {
       user = user,
       password = passEt.text?.toString().orEmpty(),
       privateKey = keyEt.text?.toString().orEmpty(),
+      keyPath = keyPathEt.text?.toString()?.trim().orEmpty(),
       name = "$user@$host",
     )
   }
@@ -96,6 +139,7 @@ class SshConnectActivity : AppCompatActivity() {
       putExtra("ssh_user", target.user)
       putExtra("ssh_pass", target.password)
       putExtra("ssh_key", target.privateKey)
+      putExtra("ssh_key_path", target.keyPath)
       putExtra("ssh_name", target.name)
       addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     }

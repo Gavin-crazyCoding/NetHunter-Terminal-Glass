@@ -1541,11 +1541,12 @@ class NeoTermActivity : AppCompatActivity(), ServiceConnection, SharedPreference
     val user = intent?.getStringExtra("ssh_user") ?: return
     val pass = intent?.getStringExtra("ssh_pass") ?: ""
     val key = intent?.getStringExtra("ssh_key") ?: ""
+    val keyPath = intent?.getStringExtra("ssh_key_path") ?: ""
     val name = intent?.getStringExtra("ssh_name") ?: "$user@$host"
 
     val target = com.offsec.nhterm.ssh.SshTarget(
       host = host, port = port, user = user,
-      password = pass, privateKey = key, name = name,
+      password = pass, privateKey = key, keyPath = keyPath, name = name,
     )
     addSshSession(target)
   }
@@ -1560,7 +1561,7 @@ class NeoTermActivity : AppCompatActivity(), ServiceConnection, SharedPreference
     val sessionCallback = TermSessionCallback()
     val viewClient = TermViewClient(this)
 
-    val session = com.offsec.nhterm.ssh.SshTermSession(target, sessionCallback)
+    val session = com.offsec.nhterm.ssh.SshTermSession(target, sessionCallback, this)
     session.mSessionName = target.title
 
     val tab = createTab(session.mSessionName) as TermTab

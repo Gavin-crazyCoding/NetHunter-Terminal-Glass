@@ -36,8 +36,16 @@ class SftpBrowserActivity : AppCompatActivity() {
   private var sftp: SftpClient? = null
 
   // 左右两栏状态喵
-  private var localDir = "/sdcard"
+  /** 本机左侧根目录：sdcard 或 Kali chroot 的 root 喵 */
+  private val SDCARD_ROOT = "/sdcard"
+  private val CHROOT_ROOT = com.offsec.nhterm.tools.ChrootManager.CHROOT + "/root"
+
+  private var localDir = SDCARD_ROOT
   private var remoteDir = "/"
+
+  /** 左侧当前所在域喵 */
+  private enum class LocalScope { SDCARD, CHROOT }
+  private var localScope = LocalScope.SDCARD
 
   private lateinit var leftList: LinearLayout
   private lateinit var rightList: LinearLayout
@@ -111,6 +119,20 @@ class SftpBrowserActivity : AppCompatActivity() {
       setPadding(dp(6), 0, dp(6), 0)
     }
     val left = buildPane("本机", isLocal = true)
+    // 左侧标题旁加一个「切换 sdcard / chroot」按钮喵
+    ((left.first as? ViewGroup)?.getChildAt(0) as? LinearLayout)?.addView(
+      TextView(this).apply {
+        text = "⇄ chroot"
+        textSize = 11f
+        setTextColor(Color.parseColor("#5B8DEF"))
+        setPadding(dp(8), 0, dp(8), 0)
+        isClickable = true
+        setOnClickListener { toggleLocalScope() }
+      },
+      LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+      ).apply { gravity = Gravity.END }
+    )
     cols.addView(left.first, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
     leftPath = left.second
     val right = buildPane("远程", isLocal = false)
@@ -164,6 +186,22 @@ class SftpBrowserActivity : AppCompatActivity() {
         GlassUi.dp(this@SftpBrowserActivity, 8), GlassUi.dp(this@SftpBrowserActivity, 4))
     }
     pane.addView(pathView)
+
+    // 本地栏：加一个「sdcard ⇄ chroot」切换按钮喵
+    if (isLocal) {
+      val scopeBtn = TextView(this).apply {
+        text = "⇄ 切换 sdcard / chroot"
+        textSize = 11f
+        setTextColor(Color.parseColor("#5B8DEF"))
+        setPadding(GlassUi.dp(this@SftpBrowserActivity, 8), GlassUi.dp(this@SftpBrowserActivity, 5),
+          GlassUi.dp(this@SftpBrowserActivity, 8), GlassUi.dp(this@SftpBrowserActivity, 7))
+        background = GlassUi.glassBlock(this@SftpBrowserActivity)
+        isClickable = true
+        setOnClickListener { toggleLocalScope() }
+      }
+      JellyTouch.attach(scopeBtn, 0.97f)
+      pane.addView(scopeBtn)
+    }
 
     val scroll = ScrollView(this).apply {
       layoutParams = LinearLayout.LayoutParams(
@@ -225,18 +263,71 @@ class SftpBrowserActivity : AppCompatActivity() {
     refreshRemote()
   }
 
+  /**
+   * 切换左侧根目录：sdcard ⇄ Kali chroot 的 /root 喵。
+   */
+  private fun toggleLocalScope() {
+    localScope = if (localScope == LocalScope.SDCARD) LocalScope.CHROOT else LocalScope.SDCARD
+    val root = if (localScope == LocalScope.SDCARD) SDCARD_ROOT else CHROOT_ROOT
+    localDir = root
+
+    if (localScope == LocalScope.CHROOT) {
+      // chroot 路径 App 自身通常读不了（权限），用 root 探一下喵
+      val ok = com.offsec.nhterm.tools.NhScripts.suRaw(
+        "ls -d '$root' >/dev/null 2>&1 && echo ok"
+      ).second.contains("ok")
+      if (!ok) {
+        Toast.makeText(this, "Kali chroot 未挂载或不可访问", Toast.LENGTH_SHORT).show()
+        // 切回去喵
+        localScope = LocalScope.SDCARD
+        localDir = SDCARD_ROOT
+      }
+    }
+    refreshLocal()
+  }
+
+  /** 本地目录项喵 */
+  private data class LocalEntry(val name: String, val isDir: Boolean, val size: Long)
+  private var localEntries: List<LocalEntry> = emptyList()
+
   private fun refreshLocal() {
     leftPath.text = localDir
     leftList.removeAllViews()
-    val dir = File(localDir)
-    val entries = runCatching { dir.listFiles()?.toList() ?: emptyList() }.getOrDefault(emptyList())
-      .sortedWith(compareByDescending<File> { it.isDirectory }.thenBy { it.name.lowercase() })
-    if (entries.isEmpty()) {
+    // 终端默认有 root —— 本地列目录**一律用 root**，
+    // 这样 sdcard 和 chroot 都能读，不用区分权限喵。
+    val listing = com.offsec.nhterm.tools.NhScripts.suRaw(
+      "ls -1a '$localDir' 2>/dev/null"
+    ).second
+    val names = listing.lines().map { it.trim() }
+      .filter { it.isNotBlank() && it != "." && it != ".." }
+    val sb = StringBuilder()
+    for (nm in names) {
+      val isDir = com.offsec.nhterm.tools.NhScripts.suRaw(
+        "[ -d '$localDir/$nm' ] && echo D || echo F"
+      ).second.trim() == "D"
+      if (isDir) {
+        sb.append("D|").append(nm).append("\n")
+      } else {
+        val sz = com.offsec.nhterm.tools.NhScripts.suRaw(
+          "stat -c %s '$localDir/$nm' 2>/dev/null || echo 0"
+        ).second.trim()
+        sb.append("F|").append(nm).append("|").append(sz).append("\n")
+      }
+    }
+    val finalEntries = sb.toString().lines().mapNotNull { line ->
+      val parts = line.split("|")
+      when (parts[0]) {
+        "D" -> LocalEntry(parts.getOrNull(1) ?: "", true, 0)
+        "F" -> LocalEntry(parts.getOrNull(1) ?: "", false, parts.getOrNull(2)?.toLongOrNull() ?: 0)
+        else -> null
+      }
+    }.sortedWith(compareByDescending<LocalEntry> { it.isDir }.thenBy { it.name.lowercase() })
+    if (finalEntries.isEmpty()) {
       leftList.addView(emptyRow("（空目录）"))
       return
     }
-    for (f in entries) {
-      leftList.addView(entryRow(f.name, f.isDirectory, f.length(), isLocal = true))
+    for (e in finalEntries) {
+      leftList.addView(entryRow(e.name, e.isDir, e.size, isLocal = true))
     }
   }
 
@@ -351,6 +442,7 @@ class SftpBrowserActivity : AppCompatActivity() {
       Toast.makeText(this, "未连接", Toast.LENGTH_SHORT).show()
       return
     }
+    val inChroot = localScope == LocalScope.CHROOT
     if (isLocal) {
       // 本地 → 远程喵
       val src = File(localDir, name)
@@ -358,7 +450,17 @@ class SftpBrowserActivity : AppCompatActivity() {
       statusView.text = "上传 $name → $dst"
       Thread {
         runCatching {
-          src.inputStream().use { c.put(it, dst) }
+          if (inChroot) {
+            // chroot 里的文件 App 读不了 —— 先用 root 拷到 sdcard 中转喵
+            val stage = File(cacheDir, "up_$name")
+            val cmd = "cp '$localDir/$name' '${stage.absolutePath}' && chmod 644 '${stage.absolutePath}'"
+            val (code, _) = com.offsec.nhterm.tools.NhScripts.suRaw(cmd)
+            if (code != 0) throw java.io.IOException("root 读取失败")
+            stage.inputStream().use { c.put(it, dst) }
+            stage.delete()
+          } else {
+            src.inputStream().use { c.put(it, dst) }
+          }
         }.onSuccess {
           runOnUiThread {
             statusView.text = "已上传 $name"
@@ -375,7 +477,17 @@ class SftpBrowserActivity : AppCompatActivity() {
       statusView.text = "下载 $name → ${dst.absolutePath}"
       Thread {
         runCatching {
-          dst.outputStream().use { out -> c.get(src, out) }
+          if (inChroot) {
+            // 先下到 sdcard 中转，再用 root 写进 chroot 喵
+            val stage = File(cacheDir, "down_$name")
+            stage.outputStream().use { out -> c.get(src, out) }
+            val cmd = "mkdir -p '$localDir'; cp '${stage.absolutePath}' '$localDir/$name' && chmod 644 '$localDir/$name'"
+            val (code, _) = com.offsec.nhterm.tools.NhScripts.suRaw(cmd)
+            if (code != 0) throw java.io.IOException("root 写入失败")
+            stage.delete()
+          } else {
+            dst.outputStream().use { out -> c.get(src, out) }
+          }
         }.onSuccess {
           runOnUiThread {
             statusView.text = "已下载 $name"
