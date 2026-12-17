@@ -1256,6 +1256,10 @@ class NeoTermActivity : AppCompatActivity(), ServiceConnection, SharedPreference
           null,
           false, createRevealAnimation(),
         )
+      } else if (intent?.action == com.offsec.nhterm.ssh.SshConnectActivity.ACTION_SSH_TERMINAL) {
+        // SSH 连接喵：开一个新的 SSH 终端标签页
+        addSshSessionFromIntent()
+        switchToSession(lastSession)
       } else {
         switchToSession(lastSession)
       }
@@ -1514,6 +1518,58 @@ class NeoTermActivity : AppCompatActivity(), ServiceConnection, SharedPreference
 
     addNewTab(tab, createRevealAnimation())
     switchToSession(tab)
+  }
+
+  /**
+   * 从 intent 里的 SSH 参数开一个 SSH 终端标签页喵。
+   *
+   * 会话不是 pty 进程，而是 [com.offsec.nhterm.ssh.SshTermSession] ——
+   * 它用 JSch 连远端 shell，把字节流喂给终端模拟器喵。
+   */
+  override fun onNewIntent(intent: Intent?) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+    // 从 SSH 配置页回来时，如果终端页已经在跑，就补建一个 SSH 会话喵
+    if (intent?.action == com.offsec.nhterm.ssh.SshConnectActivity.ACTION_SSH_TERMINAL) {
+      runCatching { addSshSessionFromIntent() }
+    }
+  }
+
+  private fun addSshSessionFromIntent() {
+    val host = intent?.getStringExtra("ssh_host") ?: return
+    val port = intent?.getIntExtra("ssh_port", 22) ?: 22
+    val user = intent?.getStringExtra("ssh_user") ?: return
+    val pass = intent?.getStringExtra("ssh_pass") ?: ""
+    val key = intent?.getStringExtra("ssh_key") ?: ""
+    val name = intent?.getStringExtra("ssh_name") ?: "$user@$host"
+
+    val target = com.offsec.nhterm.ssh.SshTarget(
+      host = host, port = port, user = user,
+      password = pass, privateKey = key, name = name,
+    )
+    addSshSession(target)
+  }
+
+  /**
+   * 创建 SSH 会话并挂成新标签页喵。
+   *
+   * 注意喵：SSH 会话不走 [NeoTermService]（那是给本地 pty 用的），
+   * 它直接作为 TerminalSession 子类挂到标签页上喵。
+   */
+  private fun addSshSession(target: com.offsec.nhterm.ssh.SshTarget) {
+    val sessionCallback = TermSessionCallback()
+    val viewClient = TermViewClient(this)
+
+    val session = com.offsec.nhterm.ssh.SshTermSession(target, sessionCallback)
+    session.mSessionName = target.title
+
+    val tab = createTab(session.mSessionName) as TermTab
+    tab.termData.initializeSessionWith(session, sessionCallback, viewClient)
+
+    addNewTab(tab, createRevealAnimation())
+    switchToSession(tab)
+
+    Toast.makeText(this, "SSH 会话已创建：${target.title}", Toast.LENGTH_SHORT).show()
   }
 
   private fun addNewSessionFromExisting(session: TerminalSession?) {

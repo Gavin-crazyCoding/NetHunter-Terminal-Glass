@@ -322,6 +322,16 @@
       android:name=".ai.AiSettingsActivity"
       android:exported="false"
       android:label="@string/ai_settings_title" />
+    <activity
+      android:name=".ssh.SshConnectActivity"
+      android:exported="false"
+      android:label="@string/ssh_title"
+      android:windowSoftInputMode="adjustResize" />
+    <activity
+      android:name=".ssh.SftpBrowserActivity"
+      android:exported="false"
+      android:label="@string/sftp_title"
+      android:windowSoftInputMode="adjustResize" />
     <activity android:name=".dolphy.ai.AiModuleActivity" android:exported="false" android:label="@string/dolphy_ai_module"/>
     <activity android:name=".dolphy.chat.DolphyChatActivity" android:exported="false" android:label="@string/dolphy_chat"/>
   

@@ -256,4 +256,7 @@
   <string name="ai_settings_github_hint">此版本来自 GitHub，下载可能需要加速器喵</string>
   <string name="ai_agent_chip">AI 助手</string>
   <string name="menu_ai_agent">AI 助手</string>
+  <string name="ssh_title">SSH 连接</string>
+  <string name="sftp_title">SFTP 文件管理</string>
+  <string name="ssh_settings_summary">SSH 终端连接与双栏 SFTP 文件管理</string>
 </resources>

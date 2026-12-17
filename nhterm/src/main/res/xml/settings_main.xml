@@ -48,6 +48,15 @@
   </Preference>
 
   <Preference
+    android:icon="@drawable/ic_general_white_36dp"
+    android:summary="@string/ssh_settings_summary"
+    android:title="@string/ssh_title">
+    <intent
+      android:targetClass="com.offsec.nhterm.ssh.SshConnectActivity"
+      android:targetPackage="com.offsec.nhterm"/>
+  </Preference>
+
+  <Preference
     android:icon="@drawable/ic_info_white_36dp"
     android:title="@string/about">
     <intent
