@@ -6,6 +6,7 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
@@ -54,6 +55,9 @@ class SftpBrowserActivity : AppCompatActivity() {
   private val remoteSelected = HashSet<String>()
   private var localMulti = false
   private var remoteMulti = false
+  // 滑动区间选择的锚点（头）喵
+  private var localAnchor: String? = null
+  private var remoteAnchor: String? = null
 
   // 过滤词（长按同步按钮输入）喵
   private var localFilter = ""
@@ -336,6 +340,8 @@ class SftpBrowserActivity : AppCompatActivity() {
       isClickable = true
       setOnClickListener { onEntryClick(e, side) }
       setOnLongClickListener { toggleSelect(e, side); true }
+      // MT 手势：左右滑动任意文件进入多选并选中区间喵
+      setOnTouchListener { v, ev -> handleSwipe(v, ev, e, side) }
     }
     row.addView(TextView(this).apply {
       text = if (e.isDir) "📁" else "📄"; textSize = 14f
@@ -382,6 +388,67 @@ class SftpBrowserActivity : AppCompatActivity() {
       remoteDir = SftpClient.join(remoteDir, name)
       clearSelection(side); refreshRemote()
     }
+  }
+
+  /**
+   * 滑动手势喵：对齐 MT「左右滑动任意文件进入多选」。
+   *
+   * - 第一次滑动某个文件：进入多选，把它设为区间锚点并选中喵
+   * - 再滑动另一个文件：选中锚点到它之间的**连续区间**喵
+   * - 竖滑交给 ScrollView 滚动，不拦截喵
+   */
+  private fun handleSwipe(v: View, ev: MotionEvent, e: FbEntry, side: FbSide): Boolean {
+    when (ev.actionMasked) {
+      MotionEvent.ACTION_DOWN -> {
+        swipeStartX = ev.x; swipeStartY = ev.y; swipeHandled = false
+      }
+      MotionEvent.ACTION_MOVE -> {
+        if (swipeHandled) return true
+        val dx = ev.x - swipeStartX
+        val dy = ev.y - swipeStartY
+        // 横向滑动超过阈值，且横向位移明显大于竖向喵
+        if (kotlin.math.abs(dx) > SWIPE_THRESHOLD && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.3f) {
+          swipeHandled = true
+          swipeSelectRange(e, side)
+          return true
+        }
+      }
+      MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+        // 已处理滑动就不触发点击喵
+        return swipeHandled
+      }
+    }
+    return false
+  }
+
+  private var swipeStartX = 0f
+  private var swipeStartY = 0f
+  private var swipeHandled = false
+
+  /** 滑动选中：锚点到当前项的连续区间喵 */
+  private fun swipeSelectRange(e: FbEntry, side: FbSide) {
+    val entries = shownEntries(side)
+    val selected = selectedSet(side)
+    val anchor = if (side == FbSide.LOCAL) localAnchor else remoteAnchor
+
+    if (anchor == null) {
+      // 第一次滑动 —— 设为锚点并选中喵
+      selected.add(e.name)
+      if (side == FbSide.LOCAL) localAnchor = e.name else remoteAnchor = e.name
+    } else {
+      // 再滑动 —— 选中锚点到当前的区间喵
+      val i1 = entries.indexOfFirst { it.name == anchor }
+      val i2 = entries.indexOfFirst { it.name == e.name }
+      if (i1 >= 0 && i2 >= 0) {
+        val from = minOf(i1, i2); val to = maxOf(i1, i2)
+        for (i in from..to) selected.add(entries[i].name)
+      } else {
+        selected.add(e.name)
+      }
+    }
+    setMulti(side, true)
+    refreshSide(side)
+    toast("已选 ${selected.size} 项 · 再滑一项可选区间")
   }
 
   private fun toggleSelect(e: FbEntry, side: FbSide) {
@@ -453,6 +520,7 @@ class SftpBrowserActivity : AppCompatActivity() {
     val sides = if (side == null) listOf(FbSide.LOCAL, FbSide.REMOTE) else listOf(side)
     sides.forEach { s ->
       selectedSet(s).clear(); setMulti(s, false)
+      if (s == FbSide.LOCAL) localAnchor = null else remoteAnchor = null
     }
     updateMultiBar()
   }
@@ -696,6 +764,10 @@ class SftpBrowserActivity : AppCompatActivity() {
   }
 
   private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+
+  companion object {
+    private const val SWIPE_THRESHOLD = 40f
+  }
 
   override fun onDestroy() {
     super.onDestroy()
