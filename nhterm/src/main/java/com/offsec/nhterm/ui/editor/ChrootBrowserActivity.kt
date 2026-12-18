@@ -124,6 +124,7 @@ class ChrootBrowserActivity : AppCompatActivity() {
     if (glass) {
       com.offsec.nhterm.tools.GlassStyle.enableBackgroundBlur(this)
       barView.setBackgroundColor(ContextCompat.getColor(this, R.color.glass_toolbar_background))
+      findViewById<View>(R.id.browser_root).setBackgroundColor(Color.TRANSPARENT)
     } else {
       barView.setBackgroundColor(ContextCompat.getColor(this, R.color.colorPrimary))
       findViewById<View>(R.id.browser_root)

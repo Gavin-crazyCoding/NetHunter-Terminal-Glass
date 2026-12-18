@@ -230,6 +230,21 @@
           android:textColor="@color/glass_on_surface"
           android:textSize="11sp"/>
 
+        <!-- SSH 连接快捷入口喵：醒目的主色 chip -->
+        <TextView
+          android:id="@+id/tool_panel_ssh"
+          android:layout_width="wrap_content"
+          android:layout_height="32dp"
+          android:layout_marginStart="6dp"
+          android:background="@drawable/bg_chip_selected"
+          android:gravity="center"
+          android:paddingStart="12dp"
+          android:paddingEnd="12dp"
+          android:text="@string/ssh_title"
+          android:textColor="@color/glass_on_surface"
+          android:textSize="11sp"
+          android:textStyle="bold"/>
+
         <!-- 直接打开 AI Agent 喵：不依赖悬浮窗权限的兜底入口喵 -->
         <TextView
           android:id="@+id/tool_panel_ai_agent"

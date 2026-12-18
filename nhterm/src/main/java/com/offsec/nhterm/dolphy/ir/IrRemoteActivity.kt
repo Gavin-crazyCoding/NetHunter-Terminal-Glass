@@ -36,11 +36,13 @@ class IrRemoteActivity : AppCompatActivity() {
   private lateinit var rawEt: EditText
 
   override fun onCreate(savedInstanceState: Bundle?) {
+    // 关键喵：主题必须在 super.onCreate 之前设置，
+    // 否则窗口 surface 已经按不透明 AppTheme 创建，页面就会是黑底喵。
+    ThemeManager.init(this)
+    if (ThemeManager.isGlass()) setTheme(R.style.AppTheme_Glass_NoActionBar)
+    else setTheme(R.style.AppTheme_NoActionBar)
     super.onCreate(savedInstanceState)
-    if (ThemeManager.isGlass()) {
-      setTheme(R.style.AppTheme_Glass_NoActionBar)
-      GlassStyle.enableBackgroundBlur(this)
-    } else setTheme(R.style.AppTheme_NoActionBar)
+    if (ThemeManager.isGlass()) GlassStyle.enableBackgroundBlur(this)
 
     ir = getSystemService(Context.CONSUMER_IR_SERVICE) as? ConsumerIrManager
 

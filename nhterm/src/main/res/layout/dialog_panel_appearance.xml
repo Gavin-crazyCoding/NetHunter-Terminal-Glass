@@ -143,6 +143,16 @@
       android:layout_width="match_parent"
       android:layout_height="wrap_content"/>
 
+    <!-- ===== 工具箱悬浮按钮开关喵 ===== -->
+    <CheckBox
+      android:id="@+id/ap_show_fab"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="14dp"
+      android:text="显示悬浮工具箱按钮"
+      android:textColor="@color/glass_on_surface"
+      android:textSize="13sp"/>
+
     <!-- ===== 按钮 ===== -->
     <LinearLayout
       android:layout_width="match_parent"

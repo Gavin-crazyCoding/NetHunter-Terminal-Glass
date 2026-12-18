@@ -171,6 +171,22 @@
             GlassWindowBackdrop 在内容背后画一层"模糊 + 果冻质感"；
          2) 标题栏、列表分隔线都改成半透明，能透出下层；
          3) 关闭 actionMode 的默认不透明遮罩。 -->
+  <!-- 半透明窗口主题喵：让系统保留下层 Activity 可见， -->
+  <!-- 这样页面才是"浮在屏幕上"，而不是打开后下层被停掉变黑底喵 -->
+  <style name="AppTheme.Translucent" parent="@style/AppTheme">
+    <item name="android:windowIsTranslucent">true</item>
+    <item name="android:windowBackground">@android:color/transparent</item>
+    <item name="android:windowDisablePreview">true</item>
+    <item name="android:colorBackgroundCacheHint">@null</item>
+  </style>
+
+  <style name="AppTheme.Translucent.NoActionBar" parent="@style/AppTheme.NoActionBar">
+    <item name="android:windowIsTranslucent">true</item>
+    <item name="android:windowBackground">@android:color/transparent</item>
+    <item name="android:windowDisablePreview">true</item>
+    <item name="android:colorBackgroundCacheHint">@null</item>
+  </style>
+
   <style name="AppTheme.Glass" parent="@style/AppTheme">
     <!-- 中性青灰 accent，避免 Material 默认蓝跳出来喵 -->
     <item name="colorAccent">@color/glass_accent_neutral</item>
@@ -182,8 +198,8 @@
     <item name="switchStyle">@style/GlassSwitch</item>
     <item name="android:switchStyle">@style/GlassSwitch</item>
 
-    <!-- 静态玻璃底：在主题里画一次，代码不再反复设置 → 不会有重影喵 -->
-    <item name="android:windowBackground">@drawable/bg_window_glass</item>
+    <!-- 页面底透明喵：让界面浮在屏幕/下层内容之上（蓝色玻璃底已移除） -->
+    <item name="android:windowBackground">@android:color/transparent</item>
     <item name="android:colorBackground">@android:color/transparent</item>
     <!--
       关键喵：真正的"浮在下层之上"。

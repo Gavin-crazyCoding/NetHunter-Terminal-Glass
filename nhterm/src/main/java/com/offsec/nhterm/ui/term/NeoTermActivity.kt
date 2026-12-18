@@ -507,6 +507,11 @@ class NeoTermActivity : AppCompatActivity(), ServiceConnection, SharedPreference
         showChrootSettingsDialog()
       }
 
+      override fun onOpenSsh() {
+        closeToolPanel()
+        startActivity(Intent(this@NeoTermActivity, com.offsec.nhterm.ssh.SshConnectActivity::class.java))
+      }
+
       override fun onOpenEditor() {
         closeToolPanel()
         editorLauncher.launch(
@@ -521,6 +526,7 @@ class NeoTermActivity : AppCompatActivity(), ServiceConnection, SharedPreference
           // 造成"越调越花"的假象喵。
           toolPanel.refresh()
           toolPanel.updateGlassAlpha()
+          applyToolPanelFabVisibility()
         }.show()
       }
 
@@ -560,6 +566,7 @@ class NeoTermActivity : AppCompatActivity(), ServiceConnection, SharedPreference
     toolPanel.bind()
 
     findViewById<View>(R.id.tool_panel_button).setOnClickListener { openToolPanel() }
+    applyToolPanelFabVisibility()
 
     // 抽屉滑出时先把输入法收起来，避免软键盘顶在面板上
     mainDrawer.addDrawerListener(object : DrawerLayout.SimpleDrawerListener() {
@@ -592,6 +599,98 @@ class NeoTermActivity : AppCompatActivity(), ServiceConnection, SharedPreference
         (tabSwitcher.selectedTab as? TermTab)?.termData?.termView?.requestFocus()
       }
     })
+  }
+
+  /** 按设置显示/隐藏悬浮工具箱按钮喵 */
+  private fun applyToolPanelFabVisibility() {
+    val btn = findViewById<View>(R.id.tool_panel_button) ?: return
+    PanelAppearance.init(this)
+    btn.visibility = if (PanelAppearance.showFab()) View.VISIBLE else View.GONE
+  }
+
+  // 左缘右滑打开工具箱的触摸跟踪喵
+  private var drawerEdgeDownX = 0f
+  private var drawerEdgeDownY = 0f
+  private var drawerEdgeTracking = false
+  private var drawerEdgeOpened = false
+  private var gestureExclusionApplied = false
+
+  /**
+   * 左缘右滑拉出侧边栏喵。
+   *
+   * 注意喵：安卓全面屏手势的「返回」优先识别屏幕最左缘的一条窄带，
+   * 之前只把判定区设成 20dp，99% 会被系统侧边返回抢走，甚至直接退出 App 喵。
+   *
+   * 现在这样处理喵：
+   *   1. 判定区扩大到「顶部工具栏整条」+「左上角 60dp x 180dp」；
+   *   2. 通过 WindowInsets 的 systemGestureExclusionRects 把左上角
+   *      这块告诉系统「这里请交给 App 处理」，等于给侧滑开了一扇门喵；
+   *   3. 0~200dp 是安卓允许的最大 exclusion 高度，正好覆盖工具栏喵。
+   */
+  override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+    val density = resources.displayMetrics.density
+    val toolbarPx = if (toolbar.visibility == View.VISIBLE && toolbar.height > 0) {
+      toolbar.height.toFloat()
+    } else {
+      64f * density
+    }
+    val edgePx = 60f * density
+    val topLeftHeightPx = 180f * density
+
+    val inTopToolbar = ev.y <= toolbarPx + 8f * density
+    val inTopLeftEdge = ev.x <= edgePx && ev.y <= topLeftHeightPx
+    val drawerOpen = this::mainDrawer.isInitialized &&
+      mainDrawer.isDrawerOpen(GravityCompat.START)
+
+    when (ev.actionMasked) {
+      MotionEvent.ACTION_DOWN -> {
+        drawerEdgeDownX = ev.x
+        drawerEdgeDownY = ev.y
+        drawerEdgeTracking = (inTopToolbar || inTopLeftEdge) && !drawerOpen
+        drawerEdgeOpened = false
+      }
+      MotionEvent.ACTION_MOVE -> {
+        if (drawerEdgeTracking && !drawerEdgeOpened) {
+          val dx = ev.x - drawerEdgeDownX
+          val dy = ev.y - drawerEdgeDownY
+          if (dx > 60f * density && dx > kotlin.math.abs(dy) * 1.3f) {
+            drawerEdgeOpened = true
+            openToolPanel()
+            return true
+          }
+        }
+      }
+      MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+        drawerEdgeTracking = false
+      }
+    }
+    return super.dispatchTouchEvent(ev)
+  }
+
+  /**
+   * 把左上角一块区域注册为「系统手势排除区」喵。
+   *
+   * 只有 Android 10(API 29)+ 支持；在 Android 10 以下没有系统侧滑返回，
+   * 不需要处理喵。
+   */
+  private fun applySystemGestureExclusion() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+    if (gestureExclusionApplied) return
+    val density = resources.displayMetrics.density
+    val decor = window.decorView
+    decor.post {
+      if (gestureExclusionApplied) return@post
+      runCatching {
+        // 左上角 60dp x 180dp：覆盖侧滑判定区 + 顶部工具栏喵
+        val rect = android.graphics.Rect(
+          0, 0,
+          (60 * density).toInt(),
+          (180 * density).toInt(),
+        )
+        decor.setSystemGestureExclusionRects(listOf(rect))
+        gestureExclusionApplied = true
+      }
+    }
   }
 
   private fun openToolPanel() {
@@ -924,6 +1023,7 @@ class NeoTermActivity : AppCompatActivity(), ServiceConnection, SharedPreference
   }
 
   override fun onResume() {
+    applySystemGestureExclusion()
     super.onResume()
     // AI Agent 的会话桥接喵：让模型能列出/新建会话喵
     com.offsec.nhterm.ai.AgentHostBridge.sessionLister = {

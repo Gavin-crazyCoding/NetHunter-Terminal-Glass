@@ -45,6 +45,12 @@ class AppearanceSettingsActivity : AppCompatActivity() {
     val root = android.widget.LinearLayout(this).apply {
       orientation = android.widget.LinearLayout.VERTICAL
       fitsSystemWindows = true
+      // 玻璃模式下页面底透明喵（浮在屏幕上）
+      if (ThemeManager.isGlass()) {
+        val a = PanelAppearance.pageTintAlpha()
+        setBackgroundColor(if (a <= 0) android.graphics.Color.TRANSPARENT
+          else android.graphics.Color.argb(a, 8, 12, 18))
+      }
     }
     val bar = android.widget.LinearLayout(this).apply {
       orientation = android.widget.LinearLayout.HORIZONTAL
@@ -193,6 +199,16 @@ class AppearanceSettingsActivity : AppCompatActivity() {
 
       bindSlider("pref_bg_dim", BackgroundManager.dim()) { v ->
         BackgroundManager.setDim(v)
+      }
+      bindSlider("pref_page_alpha", PanelAppearance.pageAlpha()) { v ->
+        PanelAppearance.setPageAlpha(v)
+        // 立即刷新当前页面与窗口底喵
+        runCatching {
+          val a = PanelAppearance.pageTintAlpha()
+          act.window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(
+            if (a <= 0) android.graphics.Color.TRANSPARENT
+            else android.graphics.Color.argb(a, 8, 12, 18)))
+        }
       }
       bindSlider("pref_term_alpha", BackgroundManager.termAlpha()) { v ->
         BackgroundManager.setTermAlpha(v)

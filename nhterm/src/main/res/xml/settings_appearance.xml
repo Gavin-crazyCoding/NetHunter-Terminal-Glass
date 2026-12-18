@@ -46,6 +46,18 @@
       android:title="@string/pref_bg_clear"/>
   </androidx.preference.PreferenceCategory>
 
+  <!-- ===== 页面背景 ===== -->
+  <androidx.preference.PreferenceCategory android:title="@string/cat_page_bg">
+
+    <androidx.preference.SeekBarPreference
+      android:key="pref_page_alpha"
+      android:defaultValue="0"
+      android:max="100"
+      android:min="0"
+      android:summary="@string/pref_page_alpha_desc"
+      android:title="@string/pref_page_alpha"/>
+  </androidx.preference.PreferenceCategory>
+
   <!-- ===== 侧边栏 ===== -->
   <androidx.preference.PreferenceCategory android:title="@string/cat_panel">
 

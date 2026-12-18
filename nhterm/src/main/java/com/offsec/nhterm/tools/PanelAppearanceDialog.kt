@@ -74,6 +74,17 @@ class PanelAppearanceDialog(
       onChanged()
     }
 
+    // 工具箱悬浮按钮显示开关喵
+    val fabChk = view.findViewById<android.widget.CheckBox>(R.id.ap_show_fab)
+    if (fabChk != null) {
+      fabChk.text = if (english) "Show floating toolbox button" else "显示悬浮工具箱按钮"
+      fabChk.isChecked = PanelAppearance.showFab()
+      fabChk.setOnCheckedChangeListener { _, checked ->
+        PanelAppearance.setShowFab(checked)
+        onChanged()
+      }
+    }
+
     val dialog = AlertDialog.Builder(context, R.style.DialogStyle)
       .setView(view)
       .create()

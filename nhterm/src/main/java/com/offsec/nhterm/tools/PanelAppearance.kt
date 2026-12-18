@@ -19,6 +19,8 @@ object PanelAppearance {
   private const val KEY_ICON = "panel_icon_dp"
   private const val KEY_ITEM_HEIGHT = "panel_item_height"
   private const val KEY_TEXT_SIZE = "panel_text_size"
+  private const val KEY_SHOW_FAB = "panel_show_fab"
+  private const val KEY_PAGE_ALPHA = "page_bg_alpha"
 
   const val ALPHA_MIN = 15
   const val ALPHA_MAX = 100
@@ -35,6 +37,11 @@ object PanelAppearance {
   const val TEXT_MIN = 11
   const val TEXT_MAX = 20
   const val TEXT_DEFAULT = 14
+
+  /** 页面背景透明度喵：0 = 完全透明（浮在屏幕上），100 = 不透明 */
+  const val PAGE_ALPHA_MIN = 0
+  const val PAGE_ALPHA_MAX = 100
+  const val PAGE_ALPHA_DEFAULT = 0
 
   private var prefs: SharedPreferences? = null
 
@@ -79,12 +86,31 @@ object PanelAppearance {
     return (12 + (a - ALPHA_MIN) * 204 / (ALPHA_MAX - ALPHA_MIN)).coerceIn(0, 216)
   }
 
+  /** 页面背景透明度喵：0 完全透明，100 最不透明 */
+  fun pageAlpha(): Int = prefs?.getInt(KEY_PAGE_ALPHA, PAGE_ALPHA_DEFAULT) ?: PAGE_ALPHA_DEFAULT
+  fun setPageAlpha(v: Int) {
+    prefs?.edit { putInt(KEY_PAGE_ALPHA, v.coerceIn(PAGE_ALPHA_MIN, PAGE_ALPHA_MAX)) }
+  }
+
+  /** 页面背景压暗层的 alpha 值喵（0 表示不铺任何底） */
+  fun pageTintAlpha(): Int {
+    val a = pageAlpha().coerceIn(PAGE_ALPHA_MIN, PAGE_ALPHA_MAX)
+    return (a * 170 / 100).coerceIn(0, 170)
+  }
+
+  /** 悬浮的工具箱按钮是否显示喵（默认显示，可关掉） */
+  fun showFab(): Boolean = prefs?.getBoolean(KEY_SHOW_FAB, true) ?: true
+  fun setShowFab(v: Boolean) {
+    prefs?.edit { putBoolean(KEY_SHOW_FAB, v) }
+  }
+
   fun reset() {
     prefs?.edit {
       putInt(KEY_ALPHA, ALPHA_DEFAULT)
       putInt(KEY_ICON, ICON_DEFAULT)
       putInt(KEY_ITEM_HEIGHT, HEIGHT_DEFAULT)
       putInt(KEY_TEXT_SIZE, TEXT_DEFAULT)
+      putInt(KEY_PAGE_ALPHA, PAGE_ALPHA_DEFAULT)
     }
   }
 }

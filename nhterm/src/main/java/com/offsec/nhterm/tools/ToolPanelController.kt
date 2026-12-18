@@ -57,6 +57,8 @@ class ToolPanelController(
     fun onOpenAiAgent()
     /** 打开图形化代码编辑器喵 */
     fun onOpenEditor()
+    /** 打开 SSH 连接页喵 */
+    fun onOpenSsh()
     fun onCloseRequested()
   }
 
@@ -69,6 +71,7 @@ class ToolPanelController(
   private val aiSettingsButton: TextView = root.findViewById(R.id.tool_panel_ai_settings)
   private val aiBubbleButton: TextView = root.findViewById(R.id.tool_panel_ai_bubble)
   private val aiAgentButton: TextView = root.findViewById(R.id.tool_panel_ai_agent)
+  private val sshButton: TextView = root.findViewById(R.id.tool_panel_ssh)
   private val aiAppearanceScroll: android.widget.HorizontalScrollView? =
     root.findViewById(R.id.tool_panel_chip_scroll)
   private val searchInput: EditText = root.findViewById(R.id.tool_search)
@@ -126,6 +129,8 @@ class ToolPanelController(
     aiBubbleButton.setOnClickListener { callbacks.onAiBubbleToggled() }
     JellyTouch.attach(aiAgentButton)
     aiAgentButton.setOnClickListener { callbacks.onOpenAiAgent() }
+    JellyTouch.attach(sshButton)
+    sshButton.setOnClickListener { callbacks.onOpenSsh() }
 
     refreshAiBubbleChip()
 

@@ -53,6 +53,10 @@ class SftpBrowserActivity : AppCompatActivity() {
   // 各栏的条目与多选状态喵
   private var localEntries: List<FbEntry> = emptyList()
   private var remoteEntries: List<FbEntry> = emptyList()
+  // 刷新世代号喵：旧的异步结果回来时如果序号过期就丢弃，
+  // 避免上传后刚刷新的列表被更早的刷新线程用旧内容覆盖喵。
+  @Volatile private var localRefreshSeq = 0
+  @Volatile private var remoteRefreshSeq = 0
   private val localSelected = HashSet<String>()
   private val remoteSelected = HashSet<String>()
   private var localMulti = false
@@ -94,10 +98,14 @@ class SftpBrowserActivity : AppCompatActivity() {
   /** 搭界面喵 */
   private fun buildUi() {
     val dp = { v: Int -> GlassUi.dp(this, v) }
+    com.offsec.nhterm.tools.PanelAppearance.init(this)
     val root = LinearLayout(this).apply {
       orientation = LinearLayout.VERTICAL
-      setBackgroundColor(Color.parseColor("#0E1418"))
+      // 页面底透明喵，浮在屏幕上；透明度由外观设置调节
+      val a = com.offsec.nhterm.tools.PanelAppearance.pageTintAlpha()
+      setBackgroundColor(if (a <= 0) Color.TRANSPARENT else Color.argb(a, 8, 12, 18))
     }
+    runCatching { com.offsec.nhterm.tools.GlassStyle.enableBackgroundBlur(this) }
 
     // ---- 标题栏喵 ----
     val header = LinearLayout(this).apply {
@@ -305,7 +313,11 @@ class SftpBrowserActivity : AppCompatActivity() {
 
   /** 本地列目录（一律用 root）喵 */
   private fun refreshLocal() {
+    val seq = ++localRefreshSeq
     leftPath.text = localDir
+    // 先清掉旧条目，避免旧列表残留在界面上喵
+    localEntries = emptyList()
+    renderList(FbSide.LOCAL, emptyList())
     val listing = NhScripts.suRaw("ls -1a '$localDir' 2>/dev/null").second
     val names = listing.lines().map { it.trim() }
       .filter { it.isNotBlank() && it != "." && it != ".." }
@@ -317,21 +329,31 @@ class SftpBrowserActivity : AppCompatActivity() {
       } else 0
       entries.add(FbEntry(nm, isDir, sz))
     }
+    if (seq != localRefreshSeq) return
     localEntries = entries
     renderList(FbSide.LOCAL, FbFilter.filter(entries, localFilter))
   }
 
   /** 远程列目录喵 */
   private fun refreshRemote() {
-    rightPath.text = remoteDir
+    val seq = ++remoteRefreshSeq
+    val dir = remoteDir
+    rightPath.text = dir
+    // 先清掉旧条目和内存里的旧列表，上传后不会残留旧文件喵
+    remoteEntries = emptyList()
+    renderList(FbSide.REMOTE, emptyList())
     val c = sftp
-    if (c == null) { renderList(FbSide.REMOTE, emptyList()); return }
+    if (c == null) return
     Thread {
-      val entries = runCatching { c.ls(remoteDir) }.getOrDefault(emptyList())
+      val entries = runCatching { c.ls(dir) }.getOrDefault(emptyList())
       runOnUiThread {
+        // 过期结果（期间又发起了新的刷新）直接丢弃喵
+        if (seq != remoteRefreshSeq || dir != remoteDir) return@runOnUiThread
         remoteEntries = entries.map {
           FbEntry(it.name, it.isDir, it.size, it.mtime, it.isLink)
         }
+        // 列表变了，把已经不存在的选中项清掉喵
+        remoteSelected.retainAll(remoteEntries.map { it.name }.toSet())
         renderList(FbSide.REMOTE, FbFilter.filter(remoteEntries, remoteFilter))
       }
     }.start()
@@ -560,7 +582,9 @@ class SftpBrowserActivity : AppCompatActivity() {
         runCatching { copyOne(name, side, move) }.onSuccess { done++ }
       }
       runOnUiThread {
-        clearSelection(side); refreshAll()
+        clearSelection(side)
+        statusView.text = "已处理 $done/${selected.size} 个"
+        refreshAll()
         toast("已处理 $done/${selected.size} 个")
       }
     }.start()
@@ -600,8 +624,19 @@ class SftpBrowserActivity : AppCompatActivity() {
     statusView.text = "处理 $name…"
     Thread {
       runCatching { copyOne(name, side, move) }
-        .onSuccess { runOnUiThread { statusView.text = "完成 $name"; refreshAll() } }
-        .onFailure { runOnUiThread { statusView.text = "失败：${it.message}" } }
+        .onSuccess {
+          runOnUiThread {
+            statusView.text = "完成 $name"
+            // 上传/下载完成后强制刷新两栏，清掉旧内存列表再拉新数据喵
+            refreshAll()
+          }
+        }
+        .onFailure {
+          runOnUiThread {
+            statusView.text = "失败：${it.message}"
+            refreshAll()
+          }
+        }
     }.start()
   }
 
@@ -804,7 +839,9 @@ class SftpBrowserActivity : AppCompatActivity() {
         runCatching { copyOne(name, side, move) }.onSuccess { done++ }
       }
       runOnUiThread {
-        clearSelection(side); refreshAll()
+        clearSelection(side)
+        statusView.text = "已${if (move) "移动" else "复制"} $done/${selected.size} 项"
+        refreshAll()
         toast("已${if (move) "移动" else "复制"} $done/${selected.size} 项")
       }
     }.start()

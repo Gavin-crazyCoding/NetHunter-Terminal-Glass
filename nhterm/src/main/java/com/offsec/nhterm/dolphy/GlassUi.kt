@@ -13,6 +13,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import com.offsec.nhterm.tools.JellyTouch
+import com.offsec.nhterm.tools.PanelAppearance
 import com.offsec.nhterm.tools.ThemeManager
 
 /**
@@ -48,12 +49,24 @@ object GlassUi {
     onBack: (() -> Unit)? = null,
   ): Page {
     val root = FrameLayout(activity)
+    // 页面背景：玻璃模式下默认完全透明（浮在屏幕上），
+    // 透明度由「外观与背景 → 页面背景透明度」调节喵。
+    ThemeManager.init(activity)
+    PanelAppearance.init(activity)
+    val isGlass = ThemeManager.isGlass()
     root.setBackgroundColor(
-      if (ThemeManager.isGlass()) Color.TRANSPARENT
-      else androidx.core.content.ContextCompat.getColor(
-        activity, com.offsec.nhterm.R.color.terminal_background,
-      )
+      if (isGlass) {
+        val a = PanelAppearance.pageTintAlpha()
+        Color.argb(a, 8, 12, 18)
+      } else {
+        androidx.core.content.ContextCompat.getColor(
+          activity, com.offsec.nhterm.R.color.terminal_background,
+        )
+      }
     )
+    if (isGlass) {
+      runCatching { com.offsec.nhterm.tools.GlassStyle.enableBackgroundBlur(activity) }
+    }
 
     val column = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
 

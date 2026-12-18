@@ -37,7 +37,7 @@
     android:hardwareAccelerated="true"
     android:largeHeap="true"
     android:roundIcon="@mipmap/ic_launcher_round"
-    android:theme="@style/AppTheme">
+    android:theme="@style/AppTheme.Translucent">
     <activity
       android:name=".ui.term.NeoTermActivity"
       android:configChanges="orientation|keyboardHidden|screenSize"
@@ -134,66 +134,66 @@
       android:name=".ui.other.AboutActivity"
       android:exported="false"
       android:label="@string/about"
-      android:theme="@style/AppTheme.NoActionBar"/>
+      android:theme="@style/AppTheme.Translucent.NoActionBar"/>
     <activity
       android:name=".ui.other.CrashActivity"
       android:exported="false"
       android:label="@string/error"
-      android:theme="@style/AppTheme.NoActionBar"/>
+      android:theme="@style/AppTheme.Translucent.NoActionBar"/>
     <activity
       android:name=".ui.other.SetupActivity"
       android:configChanges="keyboardHidden|orientation|screenSize"
       android:exported="true"
-      android:theme="@style/AppTheme.NoActionBar"/>
+      android:theme="@style/AppTheme.Translucent.NoActionBar"/>
     <activity
       android:name=".ui.other.BonusActivity"
       android:configChanges="orientation|keyboardHidden"
       android:exported="false"
-      android:theme="@style/AppTheme.NoActionBar"/>
+      android:theme="@style/AppTheme.Translucent.NoActionBar"/>
     <activity
       android:name=".ui.pm.PackageManagerActivity"
       android:exported="false"
       android:label="@string/package_settings"
-      android:theme="@style/AppTheme.NoActionBar"/>
+      android:theme="@style/AppTheme.Translucent.NoActionBar"/>
     <activity
       android:name=".ui.customize.CustomizeActivity"
       android:exported="false"
       android:label="@string/customization_settings"
-      android:theme="@style/AppTheme.NoActionBar"/>
+      android:theme="@style/AppTheme.Translucent.NoActionBar"/>
     <activity
       android:name=".ui.customize.ColorSchemeActivity"
       android:exported="false"
       android:label="@string/pref_customization_color_scheme"
-      android:theme="@style/AppTheme.NoActionBar"/>
+      android:theme="@style/AppTheme.Translucent.NoActionBar"/>
     <activity
       android:name=".ui.settings.SettingActivity"
       android:exported="false"
-      android:theme="@style/AppTheme"/>
+      android:theme="@style/AppTheme.Translucent"/>
     <activity
       android:name=".ui.settings.GeneralSettingsActivity"
       android:exported="false"
-      android:theme="@style/AppTheme"/>
+      android:theme="@style/AppTheme.Translucent"/>
     <activity
       android:name=".ui.settings.UISettingsActivity"
       android:exported="false"
-      android:theme="@style/AppTheme"/>
+      android:theme="@style/AppTheme.Translucent"/>
 
     <activity
       android:name=".ui.settings.AppearanceSettingsActivity"
       android:exported="false"
-      android:theme="@style/AppTheme"/>
+      android:theme="@style/AppTheme.Translucent"/>
 
     <activity
       android:name=".ui.editor.ChrootBrowserActivity"
       android:exported="false"
-      android:theme="@style/AppTheme.NoActionBar"/>
+      android:theme="@style/AppTheme.Translucent.NoActionBar"/>
 
     <activity
       android:name=".ui.editor.EditorActivity"
       android:exported="false"
       android:configChanges="orientation|keyboardHidden|screenSize"
       android:windowSoftInputMode="adjustResize"
-      android:theme="@style/AppTheme.NoActionBar"/>
+      android:theme="@style/AppTheme.Translucent.NoActionBar"/>
 
     <service
       android:name=".services.NeoTermService"

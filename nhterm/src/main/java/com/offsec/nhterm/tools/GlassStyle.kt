@@ -88,6 +88,25 @@ object GlassStyle {
     }
   }
 
+  /**
+   * 把 Activity 的页面底改成透明/可调纯色遮罩喵。
+   *
+   * 这是「界面浮在屏幕上」的关键：
+   *   玻璃模式下 windowBackground 已透明，这里按用户设置的
+   *   「页面背景透明度」再叠一层极淡的遮罩（默认 0 = 完全透明）喵。
+   */
+  fun applyPageTransparent(activity: Activity) {
+    if (!enabled(activity)) return
+    PanelAppearance.init(activity)
+    runCatching {
+      val a = PanelAppearance.pageTintAlpha()
+      val color = if (a <= 0) Color.TRANSPARENT else Color.argb(a, 8, 12, 18)
+      activity.window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(color))
+      activity.window.decorView.setBackgroundColor(color)
+      enableBackgroundBlur(activity)
+    }
+  }
+
   /** 给 Activity 的 decorView 铺整体玻璃底喵 */
   fun applyWindowGlass(activity: Activity) {
     if (!enabled(activity)) return
@@ -109,6 +128,7 @@ object GlassStyle {
       // 关键喵：让系统实时模糊 Activity 背后那一层（终端/上一页）。
       // 这是 iOS 27 "玻璃浮在内容之上"的核心 —— 自己画一张静态图永远对不齐喵。
       enableBackgroundBlur(activity)
+      applyPageTransparent(activity)
       if (styleList) {
         activity.window.decorView.post {
           GlassListStyler.stylePreferenceList(activity)
@@ -125,11 +145,25 @@ object GlassStyle {
    * 这样滚动/切换时模糊是实时跟随的，不是一张过期截图喵。
    */
   fun enableBackgroundBlur(activity: Activity) {
-    if (android.os.Build.VERSION.SDK_INT < 31) return
     runCatching {
       val w = activity.window
-      // 参数是模糊半径（px），30 左右相当于 iOS 的常规玻璃强度喵
-      w.setBackgroundBlurRadius(30)
+      // 关键喵：只把 background drawable 设透明是不够的 ——
+      // Activity 的窗口 surface 默认是 OPAQUE（RGBX_8888），
+      // 动画期间系统按 alpha 合成所以看得见下层，动画结束一旦按不透明
+      // 表面参与合成，下层就被黑底盖住了（主人看到的「正常用都是黑的」）喵。
+      // 必须把窗口 format 显式改成 TRANSLUCENT，surface 才会带 alpha 通道喵。
+      w.setFormat(android.graphics.PixelFormat.TRANSLUCENT)
+      // 页面底按「页面背景透明度」设置值铺一层极淡遮罩，
+      // 默认 0 = 完全透明，透出下层内容喵。
+      PanelAppearance.init(activity)
+      val a = PanelAppearance.pageTintAlpha()
+      val bg = if (a <= 0) Color.TRANSPARENT else Color.argb(a, 8, 12, 18)
+      w.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(bg))
+      w.decorView.setBackgroundColor(bg)
+      if (android.os.Build.VERSION.SDK_INT >= 31) {
+        // 参数是模糊半径（px），30 左右相当于 iOS 的常规玻璃强度喵
+        w.setBackgroundBlurRadius(30)
+      }
     }
   }
 }

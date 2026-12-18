@@ -29,14 +29,16 @@ abstract class BasePreferenceActivity : PreferenceActivity() {
 
   @Deprecated("Deprecated in Java")
   override fun onCreate(savedInstanceState: Bundle?) {
+    // 关键喵：主题必须在 super.onCreate 之前设置，否则窗口已经按
+    // 清单里的不透明 AppTheme 铺好底，后面再 delegate.setTheme 也来不及，
+    // 结果就是主人看到的「设置页还是深蓝底」喵。
+    com.offsec.nhterm.tools.ThemeManager.init(this)
+    val glass = com.offsec.nhterm.tools.ThemeManager.isGlass()
+    if (glass) setTheme(R.style.AppTheme_Glass) else setTheme(R.style.AppTheme)
+
     delegate.installViewFactory()
     delegate.onCreate(savedInstanceState)
-    // 按外观模式选主题喵：液态玻璃 / 经典
-    com.offsec.nhterm.tools.ThemeManager.init(this)
-    delegate.setTheme(
-      if (com.offsec.nhterm.tools.ThemeManager.isGlass()) R.style.AppTheme_Glass
-      else R.style.AppTheme
-    )
+    delegate.setTheme(if (glass) R.style.AppTheme_Glass else R.style.AppTheme)
     super.onCreate(savedInstanceState)
   }
 
@@ -49,6 +51,14 @@ abstract class BasePreferenceActivity : PreferenceActivity() {
     // 每次都会触发一次重绘；Android 不会自动清画布，
     // 多次绘制叠在同一层 → 就是主人看到的"好多层叠在一起、后来变惨白"喵。
     if (com.offsec.nhterm.tools.ThemeManager.isGlass()) {
+      // 窗口背景改成透明/可调喵（浮在屏幕上，不再是深蓝底）
+      com.offsec.nhterm.tools.PanelAppearance.init(this)
+      val a = com.offsec.nhterm.tools.PanelAppearance.pageTintAlpha()
+      window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(
+        if (a <= 0) android.graphics.Color.TRANSPARENT
+        else android.graphics.Color.argb(a, 8, 12, 18)))
+      window.decorView.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+      com.offsec.nhterm.tools.GlassStyle.enableBackgroundBlur(this)
       // 列表装饰只设一次背景（幂等，不会重复触发重绘）喵
       window.decorView.postDelayed({
         com.offsec.nhterm.tools.GlassListStyler.stylePreferenceList(this)
