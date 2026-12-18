@@ -242,7 +242,7 @@ class NhCenterActivity : AppCompatActivity() {
     val tv = TextView(this).apply {
       text = title
       textSize = 12.5f
-      setTextColor(Color.parseColor("#9FC4D8"))
+      setTextColor(Color.parseColor("#EDEFF2"))
       setPadding(dp(6), dp(16), dp(6), dp(8))
       letterSpacing = 0.06f
     }
@@ -283,7 +283,7 @@ class NhCenterActivity : AppCompatActivity() {
       setPadding(dp(9), dp(7), dp(9), dp(7))
       background = GradientDrawable().apply {
         cornerRadius = dp(11).toFloat()
-        setColor(Color.parseColor("#2A9FC4D8"))
+        setColor(Color.parseColor("#2AFFFFFF"))
       }
     }
     row.addView(icon)
@@ -317,7 +317,7 @@ class NhCenterActivity : AppCompatActivity() {
   private fun blockBackground(): android.graphics.drawable.Drawable {
     val body = GradientDrawable().apply {
       cornerRadius = dp(20).toFloat()
-      colors = intArrayOf(Color.parseColor("#B3202A38"), Color.parseColor("#BF151B25"))
+      colors = intArrayOf(Color.parseColor("#B3121418"), Color.parseColor("#8C0E1013"))
       orientation = GradientDrawable.Orientation.TOP_BOTTOM
     }
     val stroke = GradientDrawable().apply {

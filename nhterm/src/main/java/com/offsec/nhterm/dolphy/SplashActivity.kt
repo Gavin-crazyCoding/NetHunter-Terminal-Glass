@@ -50,7 +50,7 @@ class SplashActivity : AppCompatActivity() {
       letterSpacing = 0.08f
       gravity = Gravity.CENTER
       // 轻微发光喵
-      setShadowLayer(28f, 0f, 0f, Color.parseColor("#A69FC4D8"))
+      setShadowLayer(28f, 0f, 0f, Color.parseColor("#A6FFFFFF"))
     }
     root.addView(title, FrameLayout.LayoutParams(
       ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -60,7 +60,7 @@ class SplashActivity : AppCompatActivity() {
     val sub = TextView(this).apply {
       text = getString(R.string.splash_subtitle)
       textSize = 13f
-      setTextColor(Color.parseColor("#9FC4D8"))
+      setTextColor(Color.parseColor("#EDEFF2"))
       letterSpacing = 0.12f
       gravity = Gravity.CENTER
     }

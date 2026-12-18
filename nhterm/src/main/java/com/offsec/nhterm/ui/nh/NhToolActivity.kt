@@ -152,7 +152,7 @@ class NhToolActivity : AppCompatActivity() {
         wrap.addView(TextView(this).apply {
           text = f.label
           textSize = 12f
-          setTextColor(Color.parseColor("#9FC4D8"))
+          setTextColor(Color.parseColor("#EDEFF2"))
           setPadding(0, 0, 0, dp(5))
         })
         val et = EditText(this).apply {
@@ -402,7 +402,7 @@ class NhToolActivity : AppCompatActivity() {
   private fun glassBlock(): android.graphics.drawable.Drawable {
     val body = GradientDrawable().apply {
       cornerRadius = dp(18).toFloat()
-      colors = intArrayOf(Color.parseColor("#B3202A38"), Color.parseColor("#BF151B25"))
+      colors = intArrayOf(Color.parseColor("#B3121418"), Color.parseColor("#8C0E1013"))
       orientation = GradientDrawable.Orientation.TOP_BOTTOM
     }
     val stroke = GradientDrawable().apply {
@@ -417,7 +417,7 @@ class NhToolActivity : AppCompatActivity() {
   private fun accentBlock(): android.graphics.drawable.Drawable {
     val body = GradientDrawable().apply {
       cornerRadius = dp(18).toFloat()
-      colors = intArrayOf(Color.parseColor("#669FC4D8"), Color.parseColor("#4D7FA8BC"))
+      colors = intArrayOf(Color.parseColor("#8C9AA0A8"), Color.parseColor("#739FA6AE"))
       orientation = GradientDrawable.Orientation.TOP_BOTTOM
     }
     val stroke = GradientDrawable().apply {

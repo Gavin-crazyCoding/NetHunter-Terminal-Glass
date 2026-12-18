@@ -21,6 +21,7 @@ object PanelAppearance {
   private const val KEY_TEXT_SIZE = "panel_text_size"
   private const val KEY_SHOW_FAB = "panel_show_fab"
   private const val KEY_PAGE_ALPHA = "page_bg_alpha"
+  private const val KEY_PAGE_BLUR = "page_bg_blur"
 
   const val ALPHA_MIN = 15
   const val ALPHA_MAX = 100
@@ -42,6 +43,11 @@ object PanelAppearance {
   const val PAGE_ALPHA_MIN = 0
   const val PAGE_ALPHA_MAX = 100
   const val PAGE_ALPHA_DEFAULT = 0
+
+  /** 页面背后高斯模糊强度喵：0 = 关闭，越大越模糊 */
+  const val PAGE_BLUR_MIN = 0
+  const val PAGE_BLUR_MAX = 50
+  const val PAGE_BLUR_DEFAULT = 26
 
   private var prefs: SharedPreferences? = null
 
@@ -98,6 +104,12 @@ object PanelAppearance {
     return (a * 170 / 100).coerceIn(0, 170)
   }
 
+  /** 页面背后的高斯模糊强度喵（0 = 关闭） */
+  fun pageBlur(): Int = prefs?.getInt(KEY_PAGE_BLUR, PAGE_BLUR_DEFAULT) ?: PAGE_BLUR_DEFAULT
+  fun setPageBlur(v: Int) {
+    prefs?.edit { putInt(KEY_PAGE_BLUR, v.coerceIn(PAGE_BLUR_MIN, PAGE_BLUR_MAX)) }
+  }
+
   /** 悬浮的工具箱按钮是否显示喵（默认显示，可关掉） */
   fun showFab(): Boolean = prefs?.getBoolean(KEY_SHOW_FAB, true) ?: true
   fun setShowFab(v: Boolean) {
@@ -111,6 +123,7 @@ object PanelAppearance {
       putInt(KEY_ITEM_HEIGHT, HEIGHT_DEFAULT)
       putInt(KEY_TEXT_SIZE, TEXT_DEFAULT)
       putInt(KEY_PAGE_ALPHA, PAGE_ALPHA_DEFAULT)
+      putInt(KEY_PAGE_BLUR, PAGE_BLUR_DEFAULT)
     }
   }
 }

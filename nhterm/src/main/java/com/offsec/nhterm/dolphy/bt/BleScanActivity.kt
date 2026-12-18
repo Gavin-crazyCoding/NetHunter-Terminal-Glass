@@ -184,7 +184,7 @@ class BleScanActivity : AppCompatActivity() {
         text = d.address
         textSize = 12f
         typeface = android.graphics.Typeface.MONOSPACE
-        setTextColor(Color.parseColor("#9FC4D8"))
+        setTextColor(Color.parseColor("#EDEFF2"))
         setPadding(0, GlassUi.dp(this@BleScanActivity, 2), 0, 0)
       })
       row.addView(TextView(this).apply {

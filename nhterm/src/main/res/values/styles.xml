@@ -29,7 +29,7 @@
   </style>
 
   <style name="checkbox_theme" parent="@style/Widget.Material3.CompoundButton.CheckBox">
-    <item name="buttonTint">#7FA8BC</item>
+    <item name="buttonTint">#B9C0C9</item>
   </style>
 
 
@@ -70,12 +70,12 @@
     经典模式下由 GlassStyle.applyDialog 在运行时换回不透明底喵。
   -->
   <style name="DialogStyle" parent="@style/MaterialAlertDialog.Material3">
-    <item name="colorPrimary">#9FC4D8</item>
-    <item name="colorPrimaryDark">#B8D4E2</item>
-    <item name="colorAccent">#9FC4D8</item>
+    <item name="colorPrimary">#EDEFF2</item>
+    <item name="colorPrimaryDark">#F0F2F4</item>
+    <item name="colorAccent">#EDEFF2</item>
     <item name="android:textColor">@color/textColor</item>
     <item name="android:textColorSecondary">@color/textColor</item>
-    <item name="android:textColorLink">#8FBCCC</item>
+    <item name="android:textColorLink">#C9CED6</item>
 
     <!--
       关键喵：只让 windowBackground 画玻璃。
@@ -111,7 +111,7 @@
     <item name="colorPrimary">#8FA8B4</item>
     <item name="android:textColor">@color/textColor</item>
     <item name="android:textColorSecondary">@color/textColor</item>
-    <item name="android:textColorLink">#8FBCCC</item>
+    <item name="android:textColorLink">#C9CED6</item>
 
     <item name="buttonBarPositiveButtonStyle">@style/Alert.Button.Positive</item>
     <item name="buttonBarNegativeButtonStyle">@style/Alert.Button.Neutral</item>
@@ -120,12 +120,12 @@
 
   <style name="Alert.Button.Positive" parent="@style/Widget.Material3.Button.TextButton">
     <item name="backgroundTint">@color/colorPrimary</item>
-    <item name="colorPrimary">#9FC4D8</item>
-    <item name="colorPrimaryDark">#B8D4E2</item>
-    <item name="colorAccent">#9FC4D8</item>
+    <item name="colorPrimary">#EDEFF2</item>
+    <item name="colorPrimaryDark">#F0F2F4</item>
+    <item name="colorAccent">#EDEFF2</item>
     <item name="android:textColor">@color/textColor</item>
     <item name="android:textColorSecondary">@color/textColor</item>
-    <item name="android:textColorLink">#8FBCCC</item>
+    <item name="android:textColorLink">#C9CED6</item>
     <item name="android:textSize">14sp</item>
     <item name="android:textAllCaps">false</item>
     <item name="android:layout_marginStart">10dp</item>
@@ -134,12 +134,12 @@
 
   <style name="Alert.Button.Negative" parent="@style/Widget.Material3.Button.TextButton">
     <item name="backgroundTint">@color/colorPrimary</item>
-    <item name="colorPrimary">#9FC4D8</item>
-    <item name="colorPrimaryDark">#B8D4E2</item>
-    <item name="colorAccent">#9FC4D8</item>
+    <item name="colorPrimary">#EDEFF2</item>
+    <item name="colorPrimaryDark">#F0F2F4</item>
+    <item name="colorAccent">#EDEFF2</item>
     <item name="android:textColor">@color/textColor</item>
     <item name="android:textColorSecondary">@color/textColor</item>
-    <item name="android:textColorLink">#8FBCCC</item>
+    <item name="android:textColorLink">#C9CED6</item>
     <item name="android:textSize">14sp</item>
     <item name="android:textAllCaps">false</item>
     <item name="android:layout_marginStart">10dp</item>
@@ -148,12 +148,12 @@
 
   <style name="Alert.Button.Neutral" parent="@style/Widget.Material3.Button.TextButton">
     <item name="backgroundTint">@color/colorPrimary</item>
-    <item name="colorPrimary">#9FC4D8</item>
-    <item name="colorPrimaryDark">#B8D4E2</item>
-    <item name="colorAccent">#9FC4D8</item>
+    <item name="colorPrimary">#EDEFF2</item>
+    <item name="colorPrimaryDark">#F0F2F4</item>
+    <item name="colorAccent">#EDEFF2</item>
     <item name="android:textColor">@color/textColor</item>
     <item name="android:textColorSecondary">@color/textColor</item>
-    <item name="android:textColorLink">#8FBCCC</item>
+    <item name="android:textColorLink">#C9CED6</item>
     <item name="android:textSize">14sp</item>
     <item name="android:textAllCaps">false</item>
     <item name="android:layout_marginStart">10dp</item>

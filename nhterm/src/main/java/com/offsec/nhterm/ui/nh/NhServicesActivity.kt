@@ -218,7 +218,7 @@ class NhServicesActivity : AppCompatActivity() {
   private fun toggleTrack(on: Boolean) = GradientDrawable().apply {
     cornerRadius = dp(14).toFloat()
     setColor(
-      Color.parseColor(if (on) "#5C9FC4D8" else "#33FFFFFF")
+      Color.parseColor(if (on) "#5CFFFFFF" else "#33FFFFFF")
     )
     setStroke(dp(1), Color.parseColor("#40FFFFFF"))
   }
@@ -311,7 +311,7 @@ class NhServicesActivity : AppCompatActivity() {
     val tv = TextView(this).apply {
       text = label
       textSize = 12.5f
-      setTextColor(Color.parseColor("#9FC4D8"))
+      setTextColor(Color.parseColor("#EDEFF2"))
       setPadding(0, dp(10), 0, dp(4))
     }
     val et = android.widget.EditText(this).apply {
@@ -332,7 +332,7 @@ class NhServicesActivity : AppCompatActivity() {
   private fun glassBlock(): android.graphics.drawable.Drawable {
     val body = GradientDrawable().apply {
       cornerRadius = dp(18).toFloat()
-      colors = intArrayOf(Color.parseColor("#B3202A38"), Color.parseColor("#BF151B25"))
+      colors = intArrayOf(Color.parseColor("#B3121418"), Color.parseColor("#8C0E1013"))
       orientation = GradientDrawable.Orientation.TOP_BOTTOM
     }
     val stroke = GradientDrawable().apply {

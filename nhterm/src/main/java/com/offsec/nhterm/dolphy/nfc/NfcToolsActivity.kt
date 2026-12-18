@@ -184,7 +184,7 @@ class NfcToolsActivity : AppCompatActivity() {
       hexCard.addView(TextView(this).apply {
         text = getString(R.string.dolphy_f_ndef_hex)
         textSize = 12f
-        setTextColor(Color.parseColor("#9FC4D8"))
+        setTextColor(Color.parseColor("#EDEFF2"))
         setPadding(
           GlassUi.dp(this@NfcToolsActivity, 16),
           GlassUi.dp(this@NfcToolsActivity, 12),

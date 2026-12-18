@@ -56,6 +56,14 @@
       android:min="0"
       android:summary="@string/pref_page_alpha_desc"
       android:title="@string/pref_page_alpha"/>
+
+    <androidx.preference.SeekBarPreference
+      android:key="pref_page_blur"
+      android:defaultValue="18"
+      android:max="50"
+      android:min="0"
+      android:summary="@string/pref_page_blur_desc"
+      android:title="@string/pref_page_blur"/>
   </androidx.preference.PreferenceCategory>
 
   <!-- ===== 侧边栏 ===== -->

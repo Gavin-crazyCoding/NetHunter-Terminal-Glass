@@ -141,7 +141,7 @@ object AiOverlayHost {
     val goBtn = android.widget.TextView(ctx).apply {
       text = ctx.getString(com.offsec.nhterm.R.string.ai_overlay_go_v2)
       textSize = 13f
-      setTextColor(android.graphics.Color.parseColor("#5B8DEF"))
+      setTextColor(android.graphics.Color.parseColor("#DDE2E8"))
       setPadding(dp(12), dp(6), dp(8), dp(6))
       isClickable = true
     }

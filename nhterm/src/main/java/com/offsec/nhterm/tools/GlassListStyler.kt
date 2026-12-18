@@ -91,9 +91,12 @@ object GlassListStyler {
    * 那些有自己手势，乱缩放会打架喵。
    */
   private fun attachRowJelly(row: View) {
+    // 设置列表行也带液体波纹喵
+    runCatching { LiquidRippleDrawable.wrap(row) }
     row.setOnTouchListener { v, event ->
       when (event.actionMasked) {
         android.view.MotionEvent.ACTION_DOWN -> {
+          runCatching { LiquidRippleDrawable.fireFrom(v, event.x, event.y) }
           v.animate().cancel()
           v.animate().scaleX(0.975f).scaleY(0.965f)
             .setDuration(110)
@@ -123,12 +126,12 @@ object GlassListStyler {
     val thumb = android.content.res.ColorStateList(arrayOf(
       intArrayOf(android.R.attr.state_checked), intArrayOf()
     ), intArrayOf(
-      Color.parseColor("#FFEBF4FA"), Color.parseColor("#FF8FA3B0")
+      Color.parseColor("#FFEBF4FA"), Color.parseColor("#FF9AA0A8")
     ))
     val track = android.content.res.ColorStateList(arrayOf(
       intArrayOf(android.R.attr.state_checked), intArrayOf()
     ), intArrayOf(
-      Color.parseColor("#66A8C8DC"), Color.parseColor("#33000000")
+      Color.parseColor("#66FFFFFF"), Color.parseColor("#33000000")
     ))
     applyTint(root, thumb, track)
   }
@@ -189,7 +192,7 @@ object GlassListStyler {
       shape = GradientDrawable.RECTANGLE
       cornerRadii = radii
       // iOS 27 风格：卡片几乎全透，层次完全交给背后模糊与亮边喵
-      colors = intArrayOf(Color.parseColor("#B3202A38"), Color.parseColor("#BF151B25"))
+      colors = intArrayOf(Color.parseColor("#B3121418"), Color.parseColor("#8C0E1013"))
       orientation = GradientDrawable.Orientation.TOP_BOTTOM
     }
     val hl = GradientDrawable().apply {
@@ -202,7 +205,7 @@ object GlassListStyler {
       shape = GradientDrawable.RECTANGLE
       cornerRadii = radii
       setColor(Color.TRANSPARENT)
-      setStroke(GlassStyle.dp(activity, 1), Color.parseColor("#4DFFFFFF"))
+      setStroke(GlassStyle.dp(activity, 1), Color.parseColor("#B3121418"))
     }
     return LayerDrawable(arrayOf(body, hl, stroke))
   }

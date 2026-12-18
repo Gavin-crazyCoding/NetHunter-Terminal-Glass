@@ -208,7 +208,13 @@ class AppearanceSettingsActivity : AppCompatActivity() {
           act.window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(
             if (a <= 0) android.graphics.Color.TRANSPARENT
             else android.graphics.Color.argb(a, 8, 12, 18)))
+          com.offsec.nhterm.tools.FloatingBlur.reapply(act)
         }
+      }
+      bindSlider("pref_page_blur", PanelAppearance.pageBlur()) { v ->
+        PanelAppearance.setPageBlur(v)
+        // 拖滑杆时实时重算当前页面的模糊背景喵
+        runCatching { com.offsec.nhterm.tools.FloatingBlur.reapply(act) }
       }
       bindSlider("pref_term_alpha", BackgroundManager.termAlpha()) { v ->
         BackgroundManager.setTermAlpha(v)

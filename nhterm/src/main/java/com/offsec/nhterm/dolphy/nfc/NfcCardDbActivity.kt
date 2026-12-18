@@ -71,7 +71,7 @@ class NfcCardDbActivity : AppCompatActivity() {
     // 计数喵
     countView = TextView(this).apply {
       textSize = 12.5f
-      setTextColor(Color.parseColor("#9FC4D8"))
+      setTextColor(Color.parseColor("#EDEFF2"))
       setPadding(GlassUi.dp(this@NfcCardDbActivity, 6), GlassUi.dp(this@NfcCardDbActivity, 12), 0, 0)
     }
     page.content.addView(countView)
@@ -164,7 +164,7 @@ class NfcCardDbActivity : AppCompatActivity() {
     head.addView(TextView(this).apply {
       text = card.category + if (card.standard.isNotBlank()) " · ${card.standard}" else ""
       textSize = 12f
-      setTextColor(Color.parseColor("#9FC4D8"))
+      setTextColor(Color.parseColor("#EDEFF2"))
       setPadding(0, GlassUi.dp(this@NfcCardDbActivity, 3), 0, 0)
     })
     box.addView(head)

@@ -11,6 +11,83 @@ import kotlin.math.max
  * 求平均，天然不会有负索引，效果接近高斯模糊，且对所有 API 一致喵。
  */
 object StackBlur {
+
+  /**
+   * 真·高斯模糊喵（可分离卷积核，边缘 clamp）。
+   *
+   * 之前用的"三次盒式模糊"只是近似高斯，核是方的、
+   * 大半径下会出现块状/条带感。这里按 sigma 生成一维高斯核
+   * 分别做水平、垂直两次卷積，就是数学上的高斯模糊喵。
+   *
+   * @param radius 模糊半径（像素），内核大小 = 2*radius+1
+   */
+  fun gaussian(src: Bitmap, radius: Int): Bitmap {
+    val r = radius.coerceIn(1, 120)
+    val w = src.width
+    val h = src.height
+    if (w <= 0 || h <= 0) return src
+    if (w < 2 || h < 2) return src.copy(src.config ?: Bitmap.Config.ARGB_8888, true)
+
+    val pixels = IntArray(w * h)
+    src.getPixels(pixels, 0, w, 0, 0, w, h)
+
+    // 高斯核喵：sigma = radius / 2，weights 归一化
+    val sigma = (r / 2f).coerceAtLeast(0.5f)
+    val kernel = FloatArray(2 * r + 1)
+    var sum = 0f
+    for (i in -r..r) {
+      val v = kotlin.math.exp(-(i * i) / (2f * sigma * sigma))
+      kernel[i + r] = v
+      sum += v
+    }
+    for (i in kernel.indices) kernel[i] /= sum
+
+    val tmp = FloatArray(w * h * 4)
+    // 水平卷积喵
+    var idx = 0
+    for (y in 0 until h) {
+      val row = y * w
+      for (x in 0 until w) {
+        var a = 0f; var rr = 0f; var g = 0f; var b = 0f
+        for (k in -r..r) {
+          val px = pixels[row + (x + k).coerceIn(0, w - 1)]
+          val wt = kernel[k + r]
+          a += ((px ushr 24) and 0xFF) * wt
+          rr += ((px shr 16) and 0xFF) * wt
+          g += ((px shr 8) and 0xFF) * wt
+          b += (px and 0xFF) * wt
+        }
+        tmp[idx++] = a; tmp[idx++] = rr; tmp[idx++] = g; tmp[idx++] = b
+      }
+    }
+    // 垂直卷积喵
+    val outPixels = IntArray(w * h)
+    for (y in 0 until h) {
+      for (x in 0 until w) {
+        var a = 0f; var rr = 0f; var g = 0f; var b = 0f
+        for (k in -r..r) {
+          val yy = (y + k).coerceIn(0, h - 1)
+          val j = (yy * w + x) * 4
+          val wt = kernel[k + r]
+          a += tmp[j] * wt; rr += tmp[j + 1] * wt
+          g += tmp[j + 2] * wt; b += tmp[j + 3] * wt
+        }
+        outPixels[y * w + x] = pack4(a, rr, g, b)
+      }
+    }
+    val out = Bitmap.createBitmap(w, h, src.config ?: Bitmap.Config.ARGB_8888)
+    out.setPixels(outPixels, 0, w, 0, 0, w, h)
+    return out
+  }
+
+  private fun pack4(a: Float, r: Float, g: Float, b: Float): Int {
+    val av = a.toInt().coerceIn(0, 255)
+    val rv = r.toInt().coerceIn(0, 255)
+    val gv = g.toInt().coerceIn(0, 255)
+    val bv = b.toInt().coerceIn(0, 255)
+    return (av shl 24) or (rv shl 16) or (gv shl 8) or bv
+  }
+
   fun blur(src: Bitmap, radius: Int): Bitmap {
     val r = radius.coerceIn(1, 250)
     val w = src.width

@@ -100,7 +100,7 @@ class CamScanActivity : AppCompatActivity() {
       row.addView(TextView(this).apply {
         text = "${cam.ip} · ${cam.source} · 端口 ${cam.openPorts.joinToString(",")}"
         textSize = 12f
-        setTextColor(Color.parseColor("#9FC4D8"))
+        setTextColor(Color.parseColor("#EDEFF2"))
         setPadding(0, GlassUi.dp(this@CamScanActivity, 3), 0, 0)
       })
       card.addView(row)

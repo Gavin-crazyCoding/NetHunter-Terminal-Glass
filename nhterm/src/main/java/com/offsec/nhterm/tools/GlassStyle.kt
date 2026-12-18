@@ -39,7 +39,7 @@ object GlassStyle {
   private fun fallbackPopup(context: Context): android.graphics.drawable.Drawable {
     return GradientDrawable().apply {
       cornerRadius = dp(context, 10).toFloat()
-      setColor(Color.parseColor("#FF1A1D24"))
+      setColor(Color.parseColor("#FF1E1F22"))
       setStroke(dp(context, 1), Color.parseColor("#33FFFFFF"))
     }
   }
@@ -56,7 +56,7 @@ object GlassStyle {
       // 暗底玻璃体
       GradientDrawable().apply {
         cornerRadius = dp(context, radiusDp).toFloat()
-        colors = intArrayOf(Color.parseColor("#EE1A222E"), Color.parseColor("#F0101620"))
+        colors = intArrayOf(Color.parseColor("#B3121418"), Color.parseColor("#8C0E1013"))
         orientation = GradientDrawable.Orientation.TOP_BOTTOM
       },
       // 微白提亮
@@ -160,9 +160,10 @@ object GlassStyle {
       val bg = if (a <= 0) Color.TRANSPARENT else Color.argb(a, 8, 12, 18)
       w.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(bg))
       w.decorView.setBackgroundColor(bg)
+      // 全机型通用：自绘高斯模糊（不依赖 Android 12 系统模糊）喵
+      FloatingBlur.apply(activity)
       if (android.os.Build.VERSION.SDK_INT >= 31) {
-        // 参数是模糊半径（px），30 左右相当于 iOS 的常规玻璃强度喵
-        w.setBackgroundBlurRadius(30)
+        runCatching { w.setBackgroundBlurRadius(30) }
       }
     }
   }

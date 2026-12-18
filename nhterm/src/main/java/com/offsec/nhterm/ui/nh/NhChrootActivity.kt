@@ -116,7 +116,7 @@ class NhChrootActivity : AppCompatActivity() {
     pathCard.addView(TextView(this).apply {
       text = ChrootManager.CHROOT
       textSize = 12.5f
-      setTextColor(Color.parseColor("#9FC4D8"))
+      setTextColor(Color.parseColor("#EDEFF2"))
       setPadding(dp(16), dp(14), dp(16), dp(14))
     })
     content.addView(spaced(pathCard))
@@ -362,7 +362,7 @@ class NhChrootActivity : AppCompatActivity() {
       val okCount = report.count { it.healthy }
       text = getString(R.string.nh_health_summary, okCount, report.size)
       textSize = 11.5f
-      setTextColor(Color.parseColor("#9FC4D8"))
+      setTextColor(Color.parseColor("#EDEFF2"))
       setPadding(0, dp(8), 0, 0)
     }
     healthContainer.addView(summary)
@@ -391,7 +391,7 @@ class NhChrootActivity : AppCompatActivity() {
       serviceContainer.addView(TextView(this).apply {
         text = getString(R.string.nh_services_empty)
         textSize = 12f
-        setTextColor(Color.parseColor("#9FC4D8"))
+        setTextColor(Color.parseColor("#EDEFF2"))
         setPadding(0, dp(4), 0, 0)
       })
       return
@@ -502,7 +502,7 @@ class NhChrootActivity : AppCompatActivity() {
   private fun glassBlock(): android.graphics.drawable.Drawable {
     val body = GradientDrawable().apply {
       cornerRadius = dp(18).toFloat()
-      colors = intArrayOf(Color.parseColor("#B3202A38"), Color.parseColor("#BF151B25"))
+      colors = intArrayOf(Color.parseColor("#B3121418"), Color.parseColor("#8C0E1013"))
       orientation = GradientDrawable.Orientation.TOP_BOTTOM
     }
     val stroke = GradientDrawable().apply {

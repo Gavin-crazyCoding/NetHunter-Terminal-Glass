@@ -128,7 +128,7 @@ class SftpBrowserActivity : AppCompatActivity() {
 
     statusView = TextView(this).apply {
       text = "正在连接…"; textSize = 12.5f
-      setTextColor(Color.parseColor("#9FC4D8"))
+      setTextColor(Color.parseColor("#EDEFF2"))
       setPadding(dp(16), dp(4), dp(16), dp(8))
     }
     root.addView(statusView)
@@ -207,7 +207,7 @@ class SftpBrowserActivity : AppCompatActivity() {
     pageIndicator = TextView(this).apply {
       text = "● ○"
       textSize = 11f
-      setTextColor(Color.parseColor("#9FC4D8"))
+      setTextColor(Color.parseColor("#EDEFF2"))
       gravity = Gravity.CENTER
       setPadding(0, 0, 0, dp(4))
     }
@@ -234,12 +234,12 @@ class SftpBrowserActivity : AppCompatActivity() {
     // 标题行 + 本地的 chroot 切换按钮喵
     val headerRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
     headerRow.addView(TextView(this).apply {
-      text = title; textSize = 12f; setTextColor(Color.parseColor("#9FC4D8"))
+      text = title; textSize = 12f; setTextColor(Color.parseColor("#EDEFF2"))
       setPadding(dp(8), 0, dp(8), dp(2))
     }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
     if (isLocal) {
       headerRow.addView(TextView(this).apply {
-        text = "⇄ chroot"; textSize = 11f; setTextColor(Color.parseColor("#5B8DEF"))
+        text = "⇄ chroot"; textSize = 11f; setTextColor(Color.parseColor("#DDE2E8"))
         setPadding(dp(8), 0, dp(4), dp(2)); isClickable = true
         setOnClickListener { toggleLocalScope() }
       })
@@ -249,7 +249,7 @@ class SftpBrowserActivity : AppCompatActivity() {
     // 路径栏（长按输入路径跳转；单击加入书签提示）喵
     val pathView = TextView(this).apply {
       text = if (isLocal) localDir else remoteDir
-      textSize = 11f; setTextColor(Color.parseColor("#7FA8BC"))
+      textSize = 11f; setTextColor(Color.parseColor("#B9C0C9"))
       isSingleLine = true; ellipsize = TextUtils.TruncateAt.START
       setPadding(dp(8), 0, dp(8), dp(4))
       setOnClickListener { toast("长按路径栏可跳转目录") }
@@ -371,7 +371,7 @@ class SftpBrowserActivity : AppCompatActivity() {
     if (filter.isNotBlank()) {
       list.addView(TextView(this).apply {
         text = "过滤：$filter"; textSize = 11f
-        setTextColor(Color.parseColor("#5B8DEF"))
+        setTextColor(Color.parseColor("#DDE2E8"))
         setPadding(GlassUi.dp(this@SftpBrowserActivity, 10), 8,
           GlassUi.dp(this@SftpBrowserActivity, 10), 8)
         isClickable = true
@@ -389,7 +389,7 @@ class SftpBrowserActivity : AppCompatActivity() {
   }
 
   private fun emptyRow(text: String): TextView = TextView(this).apply {
-    this.text = text; textSize = 12.5f; setTextColor(Color.parseColor("#7FA8BC"))
+    this.text = text; textSize = 12.5f; setTextColor(Color.parseColor("#B9C0C9"))
     setPadding(GlassUi.dp(this@SftpBrowserActivity, 10), 10,
       GlassUi.dp(this@SftpBrowserActivity, 10), 10)
   }
@@ -403,7 +403,7 @@ class SftpBrowserActivity : AppCompatActivity() {
       setPadding(dp(8), dp(9), dp(8), dp(9))
       background = GradientDrawable().apply {
         cornerRadius = dp(10).toFloat()
-        setColor(if (selected) Color.parseColor("#3A5B8DEF") else Color.parseColor("#14FFFFFF"))
+        setColor(if (selected) Color.parseColor("#3AFFFFFF") else Color.parseColor("#14FFFFFF"))
       }
       isClickable = true
       setOnClickListener { onEntryClick(e, side) }
@@ -428,7 +428,7 @@ class SftpBrowserActivity : AppCompatActivity() {
     if (!e.isDir) {
       row.addView(TextView(this).apply {
         text = formatSize(e.size); textSize = 10.5f
-        setTextColor(Color.parseColor("#7FA8BC"))
+        setTextColor(Color.parseColor("#B9C0C9"))
       })
     }
     return row

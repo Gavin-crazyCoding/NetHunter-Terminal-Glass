@@ -164,7 +164,7 @@ class GlassMenuPopup(
       // 兜底：半透明深色（不是全不透明）喵
       val body = GradientDrawable().apply {
         cornerRadius = dp(16).toFloat()
-        colors = intArrayOf(Color.parseColor("#B3202A38"), Color.parseColor("#B8151B25"))
+        colors = intArrayOf(Color.parseColor("#B3121418"), Color.parseColor("#8C0E1013"))
         orientation = GradientDrawable.Orientation.TOP_BOTTOM
       }
       layers.add(body)
@@ -183,7 +183,7 @@ class GlassMenuPopup(
       GradientDrawable().apply {
         cornerRadius = dp(16).toFloat()
         setColor(Color.TRANSPARENT)
-        setStroke(dp(1), Color.parseColor("#4DFFFFFF"))
+        setStroke(dp(1), Color.parseColor("#B3121418"))
       }
     )
 

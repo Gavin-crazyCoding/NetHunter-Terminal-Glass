@@ -41,9 +41,14 @@ object JellyTouch {
     view.tag = TAG
     val base = scale
 
+    // 先套一层液体波纹背景喵（保留原有背景作为底层）
+    runCatching { LiquidRippleDrawable.wrap(view) }
+
     view.setOnTouchListener { v, event ->
       when (event.actionMasked) {
         MotionEvent.ACTION_DOWN -> {
+          // 手指按下的位置就是液体流出的起点喵
+          runCatching { LiquidRippleDrawable.fireFrom(v, event.x, event.y) }
           v.animate().cancel()
           v.animate()
             .scaleX(base * 0.88f)

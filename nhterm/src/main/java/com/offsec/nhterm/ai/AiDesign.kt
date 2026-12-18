@@ -51,7 +51,7 @@ object AiDesign {
   // 8%：柔和中性填充喵
   const val FILL_SOFT = "#0AFFFFFF"
   // 2%：唯一主色（低饱和蓝）喵
-  const val ACCENT = "#5B8DEF"
+  const val ACCENT = "#DDE2E8"
   const val ACCENT_SOFT = "#2A4A7A"
   // 语义色：低饱和，不抢戏喵
   const val STATUS_OK = "#5FA878"

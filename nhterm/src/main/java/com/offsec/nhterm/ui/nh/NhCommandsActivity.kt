@@ -138,7 +138,7 @@ class NhCommandsActivity : AppCompatActivity() {
       if (c.runOnChrootStart) parts.add(getString(R.string.nh_run_on_start))
       text = parts.joinToString(" · ")
       textSize = 11.5f
-      setTextColor(Color.parseColor("#9FC4D8"))
+      setTextColor(Color.parseColor("#EDEFF2"))
       setPadding(0, dp(5), 0, 0)
     }
     card.addView(meta)
@@ -172,7 +172,7 @@ class NhCommandsActivity : AppCompatActivity() {
     }
     box.addView(TextView(this).apply {
       text = getString(R.string.nh_field_command)
-      textSize = 12.5f; setTextColor(Color.parseColor("#9FC4D8"))
+      textSize = 12.5f; setTextColor(Color.parseColor("#EDEFF2"))
       setPadding(0, dp(4), 0, dp(6))
     })
     val cmdEt = android.widget.EditText(this).apply {
@@ -187,7 +187,7 @@ class NhCommandsActivity : AppCompatActivity() {
 
     box.addView(TextView(this).apply {
       text = getString(R.string.nh_field_sendto)
-      textSize = 12.5f; setTextColor(Color.parseColor("#9FC4D8"))
+      textSize = 12.5f; setTextColor(Color.parseColor("#EDEFF2"))
       setPadding(0, dp(12), 0, dp(6))
     })
     val spinner = Spinner(this).apply {
@@ -239,7 +239,7 @@ class NhCommandsActivity : AppCompatActivity() {
     val cb = android.widget.CheckBox(this).apply {
       isChecked = checked
       buttonTintList = android.content.res.ColorStateList.valueOf(
-        Color.parseColor("#9FC4D8")
+        Color.parseColor("#EDEFF2")
       )
     }
     row.addView(cb)
@@ -254,7 +254,7 @@ class NhCommandsActivity : AppCompatActivity() {
   private fun glassBlock(): android.graphics.drawable.Drawable {
     val body = GradientDrawable().apply {
       cornerRadius = dp(18).toFloat()
-      colors = intArrayOf(Color.parseColor("#B3202A38"), Color.parseColor("#BF151B25"))
+      colors = intArrayOf(Color.parseColor("#B3121418"), Color.parseColor("#8C0E1013"))
       orientation = GradientDrawable.Orientation.TOP_BOTTOM
     }
     val stroke = GradientDrawable().apply {

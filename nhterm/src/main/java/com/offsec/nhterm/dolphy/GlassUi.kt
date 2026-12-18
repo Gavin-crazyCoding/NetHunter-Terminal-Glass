@@ -128,7 +128,7 @@ object GlassUi {
     TextView(activity).apply {
       this.text = text
       textSize = 12.5f
-      setTextColor(Color.parseColor("#9FC4D8"))
+      setTextColor(Color.parseColor("#EDEFF2"))
       setPadding(dp(activity, 6), dp(activity, 16), dp(activity, 6), dp(activity, 8))
       letterSpacing = 0.06f
     }
@@ -192,7 +192,7 @@ object GlassUi {
     wrap.addView(TextView(activity).apply {
       text = label
       textSize = 12f
-      setTextColor(Color.parseColor("#9FC4D8"))
+      setTextColor(Color.parseColor("#EDEFF2"))
       setPadding(0, 0, 0, dp(activity, 5))
     })
     val et = EditText(activity).apply {
@@ -222,7 +222,7 @@ object GlassUi {
     row.addView(TextView(activity).apply {
       text = key
       textSize = 12.5f
-      setTextColor(Color.parseColor("#9FC4D8"))
+      setTextColor(Color.parseColor("#EDEFF2"))
       width = dp(activity, 88)
     })
     row.addView(TextView(activity).apply {
@@ -285,7 +285,7 @@ object GlassUi {
         setPadding(dp(activity, 9), dp(activity, 7), dp(activity, 9), dp(activity, 7))
         background = GradientDrawable().apply {
           cornerRadius = dp(activity, 11).toFloat()
-          setColor(Color.parseColor("#2A9FC4D8"))
+          setColor(Color.parseColor("#2AFFFFFF"))
         }
       })
     }
@@ -327,7 +327,7 @@ object GlassUi {
   fun glassBlock(activity: Activity): android.graphics.drawable.Drawable {
     val body = GradientDrawable().apply {
       cornerRadius = dp(activity, 20).toFloat()
-      colors = intArrayOf(Color.parseColor("#B3202A38"), Color.parseColor("#BF151B25"))
+      colors = intArrayOf(Color.parseColor("#B3121418"), Color.parseColor("#8C0E1013"))
       orientation = GradientDrawable.Orientation.TOP_BOTTOM
     }
     val stroke = GradientDrawable().apply {
@@ -342,7 +342,7 @@ object GlassUi {
   fun accentBlock(activity: Activity): android.graphics.drawable.Drawable {
     val body = GradientDrawable().apply {
       cornerRadius = dp(activity, 18).toFloat()
-      colors = intArrayOf(Color.parseColor("#669FC4D8"), Color.parseColor("#4D7FA8BC"))
+      colors = intArrayOf(Color.parseColor("#8C9AA0A8"), Color.parseColor("#739FA6AE"))
       orientation = GradientDrawable.Orientation.TOP_BOTTOM
     }
     val stroke = GradientDrawable().apply {

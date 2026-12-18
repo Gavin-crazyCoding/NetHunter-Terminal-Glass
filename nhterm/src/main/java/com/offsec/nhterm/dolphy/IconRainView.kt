@@ -34,7 +34,7 @@ class IconRainView(context: Context) : View(context) {
     val alpha: Float,
   )
 
-  private val accent = Color.parseColor("#9FC4D8")
+  private val accent = Color.parseColor("#EDEFF2")
 
   /** 120 个图标，14 列，和原版参数一致喵 */
   private val drops: List<Drop> = run {

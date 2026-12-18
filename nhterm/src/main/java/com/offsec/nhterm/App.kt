@@ -2,6 +2,7 @@ package com.offsec.nhterm
 
 import android.annotation.SuppressLint
 import android.app.Application
+import android.os.Bundle
 import android.content.Context
 import android.content.Intent
 import android.view.Gravity
@@ -30,6 +31,19 @@ class App : Application() {
     NeoPreference.init(this)
     CrashHandler.init()
     NeoInitializer.init(this)
+
+    // 记录前台 Activity，供「浮层页面的自绘高斯模糊」抓下层画面喵
+    registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
+      override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: Bundle?) {}
+      override fun onActivityStarted(activity: android.app.Activity) {}
+      override fun onActivityResumed(activity: android.app.Activity) {
+        com.offsec.nhterm.tools.FloatingBlur.onResumed(activity)
+      }
+      override fun onActivityPaused(activity: android.app.Activity) {}
+      override fun onActivityStopped(activity: android.app.Activity) {}
+      override fun onActivitySaveInstanceState(activity: android.app.Activity, outState: Bundle) {}
+      override fun onActivityDestroyed(activity: android.app.Activity) {}
+    })
   }
 
   fun errorDialog(context: Context, message: Int, dismissCallback: (() -> Unit)?) {

@@ -124,11 +124,11 @@ object GlassWindowBackdrop {
     val base = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
     val bc = Canvas(base)
     // 半透明玻璃体：让下层（桌面/深色背景）透出来喵
-    bc.drawColor(Color.parseColor("#D912161E"))
+    bc.drawColor(Color.parseColor("#CC141517"))
     val grad = Paint(Paint.ANTI_ALIAS_FLAG).apply {
       shader = android.graphics.LinearGradient(
         0f, 0f, 0f, bh.toFloat(),
-        intArrayOf(Color.parseColor("#D91C2432"), Color.parseColor("#E60E131B")),
+        intArrayOf(Color.parseColor("#CC1A1B1E"), Color.parseColor("#B3101113")),
         null, Shader.TileMode.CLAMP
       )
     }

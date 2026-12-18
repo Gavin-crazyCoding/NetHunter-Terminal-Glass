@@ -73,7 +73,7 @@ class WordlistActivity : AppCompatActivity() {
     statView = TextView(this).apply {
       text = getString(R.string.dolphy_wordlist_pick)
       textSize = 13f
-      setTextColor(Color.parseColor("#9FC4D8"))
+      setTextColor(Color.parseColor("#EDEFF2"))
       setPadding(GlassUi.dp(this@WordlistActivity, 6), GlassUi.dp(this@WordlistActivity, 12), 0, 0)
     }
     page.content.addView(statView)
