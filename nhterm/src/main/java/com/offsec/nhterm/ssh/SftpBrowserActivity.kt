@@ -1,6 +1,7 @@
 package com.offsec.nhterm.ssh
 
 import android.app.Activity
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -10,6 +11,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -73,6 +75,7 @@ class SftpBrowserActivity : AppCompatActivity() {
   private lateinit var rightPath: TextView
   private lateinit var statusView: TextView
   private lateinit var multiBar: LinearLayout
+  private lateinit var pageIndicator: TextView
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -148,20 +151,63 @@ class SftpBrowserActivity : AppCompatActivity() {
     multiBar.addView(smallBtn("取消") { clearSelection() })
     root.addView(multiBar)
 
-    // ---- 底部操作栏喵 ----
-    val bar = LinearLayout(this).apply {
-      orientation = LinearLayout.HORIZONTAL
-      setPadding(dp(6), dp(8), dp(6), dp(8))
+    // ---- 底部操作栏喵：左右滑动的分页工具栏 ----
+    // 每页 5 个按钮，滑动切换；对齐截图里 MT 那种简洁底部栏喵。
+    val pager = HorizontalScrollView(this).apply {
+      isHorizontalScrollBarEnabled = false
+      setPadding(0, dp(4), 0, dp(4))
     }
-    bar.addView(smallBtn("返回↑") { goUp() })
-    bar.addView(smallBtn("同步⇄") { sync() })
-    bar.addView(smallBtn("书签☆") { bookmarksDialog() })
-    bar.addView(smallBtn("新建") { mkdirDialog() })
-    bar.addView(smallBtn("更多") { moreMenu() })
-    root.addView(bar)
+    val pages = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
 
-    // 长按同步按钮 = 过滤喵
-    bar.getChildAt(1).setOnLongClickListener { filterDialog(); true }
+    fun page(buttons: List<Pair<String, () -> Unit>>, longPressIndex: Int = -1): View {
+      val pg = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        setPadding(dp(6), 0, dp(6), 0)
+      }
+      buttons.forEachIndexed { i, (label, action) ->
+        val b = smallBtn(label, action)
+        if (i == longPressIndex) b.setOnLongClickListener { filterDialog(); true }
+        pg.addView(b)
+      }
+      // 每页占满屏宽喵
+      pg.layoutParams = LinearLayout.LayoutParams(
+        resources.displayMetrics.widthPixels, ViewGroup.LayoutParams.WRAP_CONTENT,
+      )
+      return pg
+    }
+
+    // 第 1 页：常用操作喵
+    pages.addView(page(listOf(
+      "返回↑" to { goUp() },
+      "同步⇄" to { sync() },
+      "书签☆" to { bookmarksDialog() },
+      "新建" to { mkdirDialog() },
+      "过滤" to { filterDialog() },
+    ), longPressIndex = 1))
+    // 第 2 页：更多功能喵
+    pages.addView(page(listOf(
+      "全选" to { selectAll() },
+      "反选" to { invertSelection() },
+      "类选" to { selectSameType() },
+      "路径" to { pathJumpDialog(FbSide.LOCAL) },
+      "更多" to { moreMenu() },
+    )))
+    pager.addView(pages)
+    root.addView(pager)
+
+    // 页码指示器喵
+    pageIndicator = TextView(this).apply {
+      text = "● ○"
+      textSize = 11f
+      setTextColor(Color.parseColor("#9FC4D8"))
+      gravity = Gravity.CENTER
+      setPadding(0, 0, 0, dp(4))
+    }
+    root.addView(pageIndicator)
+    pager.setOnScrollChangeListener { _, scrollX, _, _, _ ->
+      val page = (scrollX + resources.displayMetrics.widthPixels / 2) / resources.displayMetrics.widthPixels
+      pageIndicator.text = if (page == 0) "● ○" else "○ ●"
+    }
 
     setContentView(root)
 
@@ -339,7 +385,12 @@ class SftpBrowserActivity : AppCompatActivity() {
       }
       isClickable = true
       setOnClickListener { onEntryClick(e, side) }
-      setOnLongClickListener { toggleSelect(e, side); true }
+      // 长按：多选模式切换选中，否则弹出 MT 风格的上下文菜单喵
+      setOnLongClickListener {
+        val multi = if (side == FbSide.LOCAL) localMulti else remoteMulti
+        if (multi) toggleSelect(e, side) else showContextMenu(e, side)
+        true
+      }
       // MT 手势：左右滑动任意文件进入多选并选中区间喵
       setOnTouchListener { v, ev -> handleSwipe(v, ev, e, side) }
     }
@@ -706,6 +757,180 @@ class SftpBrowserActivity : AppCompatActivity() {
       }
       .setNegativeButton("取消", null)
       .show()
+  }
+
+  /**
+   * MT 风格上下文菜单喵。
+   *
+   * 对齐截图里那套：复制/移动/删除/重命名/压缩/属性/分享/添加书签/打开方式。
+   * 长按任意文件（普通模式）弹出喵。
+   */
+  private fun showContextMenu(e: FbEntry, side: FbSide) {
+    val items = arrayOf(
+      "复制 ->", "移动 ->", "删除", "重命名", "压缩", "属性", "分享", "添加书签", "打开方式",
+    )
+    val icons = arrayOf("📋", "✂", "🗑", "✏", "📦", "ⓘ", "↗", "🔖", "👁")
+    val display = items.mapIndexed { i, t -> "${icons[i]}  $t" }.toTypedArray()
+    AlertDialog.Builder(this)
+      .setTitle(e.name)
+      .setItems(display) { _, which ->
+        when (which) {
+          0 -> copyAcross(e.name, side, move = false)
+          1 -> copyAcross(e.name, side, move = true)
+          2 -> deleteEntry(e, side)
+          3 -> renameEntry(e, side)
+          4 -> compressEntry(e, side)
+          5 -> showProperties(e, side)
+          6 -> shareEntry(e, side)
+          7 -> {
+            val path = if (side == FbSide.LOCAL) {
+              if (localDir == "/") "/${e.name}" else "$localDir/${e.name}"
+            } else SftpClient.join(remoteDir, e.name)
+            FbBookmarks.add(this, side, path)
+            toast("已添加书签")
+          }
+          8 -> openWith(e, side)
+        }
+      }
+      .setNegativeButton("取消", null)
+      .show()
+  }
+
+  /** 删除条目（本栏）喵 */
+  private fun deleteEntry(e: FbEntry, side: FbSide) {
+    AlertDialog.Builder(this)
+      .setTitle("删除 ${e.name}？")
+      .setPositiveButton("删除") { _, _ ->
+        Thread {
+          val ok = runCatching {
+            if (side == FbSide.LOCAL) {
+              val path = if (localDir == "/") "/${e.name}" else "$localDir/${e.name}"
+              val cmd = if (e.isDir) "rm -rf '$path'" else "rm -f '$path'"
+              NhScripts.suRaw(cmd).first == 0
+            } else {
+              val c = sftp ?: return@runCatching false
+              val path = SftpClient.join(remoteDir, e.name)
+              if (e.isDir) c.rmdir(path) else c.rm(path); true
+            }
+          }.getOrDefault(false)
+          runOnUiThread {
+            toast(if (ok) "已删除" else "删除失败")
+            refreshSide(side)
+          }
+        }.start()
+      }
+      .setNegativeButton("取消", null)
+      .show()
+  }
+
+  /** 重命名条目（本栏）喵 */
+  private fun renameEntry(e: FbEntry, side: FbSide) {
+    val et = EditText(this).apply { setText(e.name) }
+    AlertDialog.Builder(this)
+      .setTitle("重命名")
+      .setView(et)
+      .setPositiveButton("确定") { _, _ ->
+        val to = et.text?.toString()?.trim().orEmpty()
+        if (to.isBlank() || to == e.name) return@setPositiveButton
+        Thread {
+          val ok = runCatching {
+            if (side == FbSide.LOCAL) {
+              val from = if (localDir == "/") "/${e.name}" else "$localDir/${e.name}"
+              val dest = if (localDir == "/") "/$to" else "$localDir/$to"
+              NhScripts.suRaw("mv '$from' '$dest'").first == 0
+            } else {
+              val c = sftp ?: return@runCatching false
+              c.rename(SftpClient.join(remoteDir, e.name), SftpClient.join(remoteDir, to)); true
+            }
+          }.getOrDefault(false)
+          runOnUiThread { toast(if (ok) "已重命名" else "重命名失败"); refreshSide(side) }
+        }.start()
+      }
+      .setNegativeButton("取消", null)
+      .show()
+  }
+
+  /** 压缩条目喵（本地用 tar.gz，远程提示） */
+  private fun compressEntry(e: FbEntry, side: FbSide) {
+    if (side == FbSide.REMOTE) { toast("远程压缩暂不支持，请先下载到本地"); return }
+    val src = if (localDir == "/") "/${e.name}" else "$localDir/${e.name}"
+    val dst = "$src.tar.gz"
+    Thread {
+      val code = NhScripts.suRaw(
+        "cd '$localDir' && tar -czf '${e.name}.tar.gz' '${e.name}' 2>/dev/null; echo $?"
+      ).first
+      runOnUiThread {
+        toast(if (code == 0) "已压缩到 ${e.name}.tar.gz" else "压缩失败")
+        refreshSide(side)
+      }
+    }.start()
+  }
+
+  /** 属性喵 */
+  private fun showProperties(e: FbEntry, side: FbSide) {
+    val path = if (side == FbSide.LOCAL) {
+      if (localDir == "/") "/${e.name}" else "$localDir/${e.name}"
+    } else SftpClient.join(remoteDir, e.name)
+    val sb = StringBuilder()
+    sb.append("名称：${e.name}\n")
+      .append("路径：$path\n")
+      .append("类型：${if (e.isDir) "文件夹" else "文件"}\n")
+    if (!e.isDir) sb.append("大小：${formatSize(e.size)}（${e.size} 字节）\n")
+    if (e.mtime > 0) {
+      val fmt = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault())
+      sb.append("修改时间：${fmt.format(java.util.Date(e.mtime))}\n")
+    }
+    if (side == FbSide.LOCAL) {
+      val info = NhScripts.suRaw("stat -c '权限：%A%n所有者：%U%n组：%G' '$path' 2>/dev/null").second
+      sb.append(info)
+    }
+    AlertDialog.Builder(this).setTitle("属性").setMessage(sb.toString())
+      .setPositiveButton("确定", null).show()
+  }
+
+  /** 分享喵 */
+  private fun shareEntry(e: FbEntry, side: FbSide) {
+    if (side == FbSide.REMOTE) { toast("请先下载到本地再分享"); return }
+    val path = if (localDir == "/") "/${e.name}" else "$localDir/${e.name}"
+    val staged = File(cacheDir, e.name)
+    Thread {
+      val ok = NhScripts.suRaw("cp '$path' '${staged.absolutePath}' && chmod 644 '${staged.absolutePath}'").first == 0
+      runOnUiThread {
+        if (!ok) { toast("无法读取文件"); return@runOnUiThread }
+        try {
+          val uri = androidx.core.content.FileProvider.getUriForFile(
+            this, "$packageName.fileprovider", staged)
+          val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "*/*"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+          }
+          startActivity(Intent.createChooser(intent, "分享 ${e.name}"))
+        } catch (t: Throwable) { toast("分享失败：${t.message}") }
+      }
+    }.start()
+  }
+
+  /** 打开方式喵 */
+  private fun openWith(e: FbEntry, side: FbSide) {
+    if (side == FbSide.REMOTE) { toast("请先下载到本地再打开"); return }
+    val path = if (localDir == "/") "/${e.name}" else "$localDir/${e.name}"
+    val staged = File(cacheDir, e.name)
+    Thread {
+      val ok = NhScripts.suRaw("cp '$path' '${staged.absolutePath}' && chmod 644 '${staged.absolutePath}'").first == 0
+      runOnUiThread {
+        if (!ok) { toast("无法读取文件"); return@runOnUiThread }
+        try {
+          val uri = androidx.core.content.FileProvider.getUriForFile(
+            this, "$packageName.fileprovider", staged)
+          val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "*/*")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+          }
+          startActivity(Intent.createChooser(intent, "打开 ${e.name}"))
+        } catch (t: Throwable) { toast("没有可打开的应用：${t.message}") }
+      }
+    }.start()
   }
 
   /** 更多菜单喵 */
