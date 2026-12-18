@@ -144,9 +144,9 @@ class SftpBrowserActivity : AppCompatActivity() {
       setPadding(dp(6), dp(4), dp(6), dp(4))
       visibility = View.GONE
     }
+    multiBar.addView(smallBtn("批量☰") { activeSide()?.let { showBatchMenu(it) } })
     multiBar.addView(smallBtn("全选") { selectAll() })
     multiBar.addView(smallBtn("反选") { invertSelection() })
-    multiBar.addView(smallBtn("类选") { selectSameType() })
     multiBar.addView(smallBtn("复制→") { copySelected() })
     multiBar.addView(smallBtn("取消") { clearSelection() })
     root.addView(multiBar)
@@ -385,10 +385,10 @@ class SftpBrowserActivity : AppCompatActivity() {
       }
       isClickable = true
       setOnClickListener { onEntryClick(e, side) }
-      // 长按：多选模式切换选中，否则弹出 MT 风格的上下文菜单喵
+      // 长按：多选模式弹批量操作菜单，否则弹单个文件上下文菜单喵
       setOnLongClickListener {
         val multi = if (side == FbSide.LOCAL) localMulti else remoteMulti
-        if (multi) toggleSelect(e, side) else showContextMenu(e, side)
+        if (multi) showBatchMenu(side) else showContextMenu(e, side)
         true
       }
       // MT 手势：左右滑动任意文件进入多选并选中区间喵
@@ -753,6 +753,153 @@ class SftpBrowserActivity : AppCompatActivity() {
           runCatching { c.mkdir(SftpClient.join(remoteDir, name)) }
             .onSuccess { runOnUiThread { refreshRemote() } }
             .onFailure { runOnUiThread { toast("失败：${it.message}") } }
+        }.start()
+      }
+      .setNegativeButton("取消", null)
+      .show()
+  }
+
+  /**
+   * 批量操作菜单喵：多选状态下长按任意选中项弹出。
+   * 对齐 MT 的批量复制/移动/删除/压缩/重命名/添加书签等喵。
+   */
+  private fun showBatchMenu(side: FbSide) {
+    val selected = selectedSet(side).toList()
+    if (selected.isEmpty()) { toast("没选中文件"); return }
+    val items = arrayOf(
+      "复制 ${selected.size} 项 ->", "移动 ${selected.size} 项 ->",
+      "删除选中", "批量重命名", "批量压缩", "添加书签", "全选", "反选", "类选",
+    )
+    val icons = arrayOf("📋", "✂", "🗑", "✏", "📦", "🔖", "☑", "🔄", "🏷")
+    val display = items.mapIndexed { i, t -> "${icons[i]}  $t" }.toTypedArray()
+    AlertDialog.Builder(this)
+      .setTitle("已选 ${selected.size} 项")
+      .setItems(display) { _, which ->
+        when (which) {
+          0 -> batchCopy(side, move = false)
+          1 -> batchCopy(side, move = true)
+          2 -> batchDelete(side)
+          3 -> batchRename(side)
+          4 -> batchCompress(side)
+          5 -> {
+            val path = if (side == FbSide.LOCAL) localDir else remoteDir
+            FbBookmarks.add(this, side, path); toast("已添加当前目录书签")
+          }
+          6 -> selectAll()
+          7 -> invertSelection()
+          8 -> selectSameType()
+        }
+      }
+      .setNegativeButton("取消", null)
+      .show()
+  }
+
+  /** 批量复制/移动到另一栏喵 */
+  private fun batchCopy(side: FbSide, move: Boolean) {
+    val selected = selectedSet(side).toList()
+    if (selected.isEmpty()) return
+    var done = 0
+    Thread {
+      for (name in selected) {
+        runCatching { copyOne(name, side, move) }.onSuccess { done++ }
+      }
+      runOnUiThread {
+        clearSelection(side); refreshAll()
+        toast("已${if (move) "移动" else "复制"} $done/${selected.size} 项")
+      }
+    }.start()
+  }
+
+  /** 批量删除选中项喵 */
+  private fun batchDelete(side: FbSide) {
+    val selected = selectedSet(side).toList()
+    if (selected.isEmpty()) return
+    AlertDialog.Builder(this)
+      .setTitle("删除选中的 ${selected.size} 项？")
+      .setPositiveButton("删除") { _, _ ->
+        Thread {
+          var done = 0
+          for (name in selected) {
+            val e = shownEntries(side).firstOrNull { it.name == name }
+            runCatching {
+              if (side == FbSide.LOCAL) {
+                val path = if (localDir == "/") "/$name" else "$localDir/$name"
+                val cmd = if (e?.isDir == true) "rm -rf '$path'" else "rm -f '$path'"
+                if (NhScripts.suRaw(cmd).first == 0) done++
+              } else {
+                val c = sftp ?: return@runCatching
+                val path = SftpClient.join(remoteDir, name)
+                if (e?.isDir == true) c.rmdir(path) else c.rm(path)
+                done++
+              }
+            }
+          }
+          runOnUiThread {
+            clearSelection(side); refreshSide(side)
+            toast("已删除 $done 项")
+          }
+        }.start()
+      }
+      .setNegativeButton("取消", null)
+      .show()
+  }
+
+  /** 批量重命名喵：给选中项加统一前缀喵 */
+  private fun batchRename(side: FbSide) {
+    val selected = selectedSet(side).toList()
+    if (selected.isEmpty()) return
+    val et = EditText(this).apply { hint = "统一前缀" }
+    AlertDialog.Builder(this)
+      .setTitle("批量重命名（${selected.size} 项）")
+      .setMessage("给每个选中文件名前加上这个前缀")
+      .setView(et)
+      .setPositiveButton("确定") { _, _ ->
+        val prefix = et.text?.toString()?.trim().orEmpty()
+        if (prefix.isBlank()) return@setPositiveButton
+        Thread {
+          var done = 0
+          for (name in selected) {
+            runCatching {
+              val to = prefix + name
+              if (side == FbSide.LOCAL) {
+                val from = if (localDir == "/") "/$name" else "$localDir/$name"
+                val dest = if (localDir == "/") "/$to" else "$localDir/$to"
+                if (NhScripts.suRaw("mv '$from' '$dest'").first == 0) done++
+              } else {
+                val c = sftp ?: return@runCatching
+                c.rename(SftpClient.join(remoteDir, name), SftpClient.join(remoteDir, to))
+                done++
+              }
+            }
+          }
+          runOnUiThread { clearSelection(side); refreshSide(side); toast("已重命名 $done 项") }
+        }.start()
+      }
+      .setNegativeButton("取消", null)
+      .show()
+  }
+
+  /** 批量压缩：本地选中项打包成一个 tar.gz 喵 */
+  private fun batchCompress(side: FbSide) {
+    val selected = selectedSet(side).toList()
+    if (selected.isEmpty()) return
+    if (side == FbSide.REMOTE) { toast("远程批量压缩暂不支持，请先下载到本地"); return }
+    val et = EditText(this).apply { setText("batch_${System.currentTimeMillis() / 1000}.tar.gz") }
+    AlertDialog.Builder(this)
+      .setTitle("批量压缩（${selected.size} 项）")
+      .setView(et)
+      .setPositiveButton("压缩") { _, _ ->
+        val out = et.text?.toString()?.trim().orEmpty()
+        if (out.isBlank()) return@setPositiveButton
+        val namesArg = selected.joinToString(" ") { "'${it.replace("'", "'\\''")}'" }
+        Thread {
+          val code = NhScripts.suRaw(
+            "cd '$localDir' && tar -czf '$out' $namesArg 2>/dev/null; echo $?"
+          ).first
+          runOnUiThread {
+            clearSelection(side); refreshSide(side)
+            toast(if (code == 0) "已压缩到 $out" else "压缩失败")
+          }
         }.start()
       }
       .setNegativeButton("取消", null)
