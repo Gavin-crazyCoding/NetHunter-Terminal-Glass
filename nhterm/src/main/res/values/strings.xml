@@ -836,4 +836,6 @@
   <string name="pref_page_alpha_desc">0 = 完全透明（浮在屏幕上），越大越不透明</string>
   <string name="pref_page_blur">页面背景模糊</string>
   <string name="pref_page_blur_desc">0 = 关闭模糊，越大越模糊（全机型自绘）</string>
+  <string name="ssh_keys_title">SSH 密钥</string>
+  <string name="ssh_keys_summary">管理 SSH 密钥：生成、查看指纹、删除</string>
 </resources>

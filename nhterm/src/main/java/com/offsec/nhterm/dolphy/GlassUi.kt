@@ -13,6 +13,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import com.offsec.nhterm.tools.JellyTouch
+import com.offsec.nhterm.tools.TextWrapping
 import com.offsec.nhterm.tools.PanelAppearance
 import com.offsec.nhterm.tools.ThemeManager
 
@@ -126,7 +127,7 @@ object GlassUi {
   /** 分组标题喵 */
   fun sectionTitle(activity: Activity, text: String): TextView =
     TextView(activity).apply {
-      this.text = text
+      this.text = TextWrapping.keepWordsTogether(text)
       textSize = 12.5f
       setTextColor(Color.parseColor("#EDEFF2"))
       setPadding(dp(activity, 6), dp(activity, 16), dp(activity, 6), dp(activity, 8))
@@ -137,7 +138,7 @@ object GlassUi {
   fun note(activity: Activity, text: String): View {
     val c = card(activity)
     c.addView(TextView(activity).apply {
-      this.text = text
+      this.text = TextWrapping.keepWordsTogether(text)
       textSize = 13f
       setTextColor(Color.parseColor("#B3FFFFFF"))
       setPadding(dp(activity, 16), dp(activity, 14), dp(activity, 16), dp(activity, 14))
@@ -148,7 +149,7 @@ object GlassUi {
   /** 主操作按钮喵 */
   fun button(activity: Activity, text: String, onClick: () -> Unit): View {
     val btn = TextView(activity).apply {
-      this.text = text
+      this.text = TextWrapping.keepWordsTogether(text)
       textSize = 16f
       setTextColor(Color.WHITE)
       gravity = Gravity.CENTER
@@ -164,7 +165,7 @@ object GlassUi {
   /** 次要按钮（透明玻璃）喵 */
   fun buttonGhost(activity: Activity, text: String, onClick: () -> Unit): View {
     val btn = TextView(activity).apply {
-      this.text = text
+      this.text = TextWrapping.keepWordsTogether(text)
       textSize = 14.5f
       setTextColor(Color.WHITE)
       gravity = Gravity.CENTER

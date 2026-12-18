@@ -45,8 +45,8 @@ object SshConnectionStore {
     found.put("host", target.host)
       .put("port", target.port)
       .put("user", target.user)
-      .put("pass", target.password)
-      .put("key", target.privateKey)
+      .put("pass", SshSecretSealer.encode(target.password))
+      .put("key", SshSecretSealer.encode(target.privateKey))
       .put("keyPath", target.keyPath)
       .put("name", target.name)
       .put("updated", System.currentTimeMillis())
@@ -63,8 +63,8 @@ object SshConnectionStore {
       putString("last_host", target.host)
       putInt("last_port", target.port)
       putString("last_user", target.user)
-      putString("last_pass", target.password)
-      putString("last_key", target.privateKey)
+      putString("last_pass", SshSecretSealer.encode(target.password))
+      putString("last_key", SshSecretSealer.encode(target.privateKey))
       putString("last_key_path", target.keyPath)
       putString("last_name", target.name)
     }
@@ -79,8 +79,8 @@ object SshConnectionStore {
       host = host,
       port = p.getInt("last_port", 22),
       user = p.getString("last_user", "") ?: "",
-      password = p.getString("last_pass", "") ?: "",
-      privateKey = p.getString("last_key", "") ?: "",
+      password = SshSecretSealer.decode(p.getString("last_pass", "") ?: ""),
+      privateKey = SshSecretSealer.decode(p.getString("last_key", "") ?: ""),
       keyPath = p.getString("last_key_path", "") ?: "",
       name = p.getString("last_name", "") ?: "",
     )
@@ -99,8 +99,8 @@ object SshConnectionStore {
           host = o.optString("host"),
           port = o.optInt("port", 22),
           user = o.optString("user"),
-          password = o.optString("pass"),
-          privateKey = o.optString("key"),
+          password = SshSecretSealer.decode(o.optString("pass")),
+          privateKey = SshSecretSealer.decode(o.optString("key")),
           keyPath = o.optString("keyPath"),
           name = o.optString("name"),
         ) to o.optLong("updated", 0)

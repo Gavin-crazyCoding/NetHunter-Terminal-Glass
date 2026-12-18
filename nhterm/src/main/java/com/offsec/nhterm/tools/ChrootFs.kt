@@ -24,22 +24,29 @@ object ChrootFs {
   /** Kali 里 root 用户的家目录 —— 文件浏览器默认落点喵 */
   const val HOME = "$ROOT/root"
 
-  /** 结果缓存，避免重复探测 su 喵 */
+  /**
+   * root 探测结果缓存喵：只缓存「已授权」的结果，不缓存失败。
+   *
+   * 对齐 ZeroTermux-Next：一次拒绝不算永久结论，下次需要时仍会重新向用户申请喵。
+   */
   @Volatile
-  private var rootChecked: Boolean? = null
+  private var rootGranted: Boolean = false
 
-  /** 判断 su 是否可用喵 */
+  /** 判断 su 是否可用喵（失败不缓存，下次可重新申请） */
   fun hasRoot(): Boolean {
-    rootChecked?.let { return it }
+    if (rootGranted) return true
     val ok = runCatching {
       val p = ProcessBuilder("su", "-c", "id").redirectErrorStream(true).start()
       val out = p.inputStream.bufferedReader().readText()
       p.waitFor()
       out.contains("uid=0")
     }.getOrDefault(false)
-    rootChecked = ok
+    if (ok) rootGranted = true
     return ok
   }
+
+  /** 授权被收回时重置（例如在 root 管理器里撤销了授权）喵 */
+  fun resetRootState() { rootGranted = false }
 
   /**
    * 列出目录内容喵。

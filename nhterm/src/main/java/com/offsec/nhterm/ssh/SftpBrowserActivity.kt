@@ -59,6 +59,13 @@ class SftpBrowserActivity : AppCompatActivity() {
   @Volatile private var remoteRefreshSeq = 0
   private val localSelected = HashSet<String>()
   private val remoteSelected = HashSet<String>()
+
+  /** 传输取消标记喵 */
+  @Volatile private var transferCancelled = false
+  /** 当前传输进度对话框喵 */
+  private var transferDialog: androidx.appcompat.app.AlertDialog? = null
+  private var transferProgressBar: android.widget.ProgressBar? = null
+  private var transferTextView: TextView? = null
   private var localMulti = false
   private var remoteMulti = false
   // 滑动区间选择的锚点（头）喵
@@ -287,7 +294,9 @@ class SftpBrowserActivity : AppCompatActivity() {
     statusView.text = "正在连接 ${target.user}@${target.host}…"
     Thread {
       try {
-        val c = SftpClient(target); c.connect(); sftp = c
+        val c = SftpClient(target, applicationContext)
+        c.hostKeyConfirm = ActivityHostKeyConfirm(this@SftpBrowserActivity)
+        c.connect(); sftp = c
         runOnUiThread {
           statusView.text = "已连接 · 点文件=复制到另一栏，滑动=多选"
           refreshAll()
@@ -323,11 +332,14 @@ class SftpBrowserActivity : AppCompatActivity() {
       .filter { it.isNotBlank() && it != "." && it != ".." }
     val entries = ArrayList<FbEntry>()
     for (nm in names) {
-      val isDir = NhScripts.suRaw("[ -d '$localDir/$nm' ] && echo D || echo F").second.trim() == "D"
+      val p = if (localDir == "/") "/$nm" else "$localDir/$nm"
+      // 符号链接单独标记，之后不跟随它喵
+      val isLink = NhScripts.suRaw("[ -L '$p' ] && echo L || echo N").second.trim() == "L"
+      val isDir = NhScripts.suRaw("[ -d '$p' ] && echo D || echo F").second.trim() == "D"
       val sz = if (!isDir) {
-        NhScripts.suRaw("stat -c %s '$localDir/$nm' 2>/dev/null || echo 0").second.trim().toLongOrNull() ?: 0
+        NhScripts.suRaw("stat -c %s '$p' 2>/dev/null || echo 0").second.trim().toLongOrNull() ?: 0
       } else 0
-      entries.add(FbEntry(nm, isDir, sz))
+      entries.add(FbEntry(nm, isDir, sz, link = isLink))
     }
     if (seq != localRefreshSeq) return
     localEntries = entries
@@ -417,7 +429,12 @@ class SftpBrowserActivity : AppCompatActivity() {
       setOnTouchListener { v, ev -> handleSwipe(v, ev, e, side) }
     }
     row.addView(TextView(this).apply {
-      text = if (e.isDir) "📁" else "📄"; textSize = 14f
+      text = when {
+        e.link -> "🔗"
+        e.isDir -> "📁"
+        else -> "📄"
+      }
+      textSize = 14f
       setPadding(0, 0, dp(6), 0)
     })
     row.addView(TextView(this).apply {
@@ -444,6 +461,11 @@ class SftpBrowserActivity : AppCompatActivity() {
   private fun onEntryClick(e: FbEntry, side: FbSide) {
     val multi = if (side == FbSide.LOCAL) localMulti else remoteMulti
     if (multi) { toggleSelect(e, side); return }
+    // 符号链接不跟随喵（安全：避免误操作指到别处）
+    if (e.link) {
+      toast("符号链接：只显示其本身，不跟随进入或复制")
+      return
+    }
     if (e.isDir) {
       enterDir(e.name, side)
     } else {
@@ -619,58 +641,186 @@ class SftpBrowserActivity : AppCompatActivity() {
     multiBar.visibility = if (localMulti || remoteMulti) View.VISIBLE else View.GONE
   }
 
-  /** 复制/移动单个文件喵 */
+  /** 复制/移动单个文件喵（带进度对话框 + 同名冲突处理）喵 */
   private fun copyAcross(name: String, side: FbSide, move: Boolean) {
-    statusView.text = "处理 $name…"
+    // 同名冲突检测放到后台线程，避免阻塞 UI 喵
     Thread {
-      runCatching { copyOne(name, side, move) }
-        .onSuccess {
-          runOnUiThread {
-            statusView.text = "完成 $name"
-            // 上传/下载完成后强制刷新两栏，清掉旧内存列表再拉新数据喵
-            refreshAll()
-          }
+      val conflict = checkConflictAsync(name, side)
+      runOnUiThread {
+        if (conflict == Conflict.SKIP) {
+          statusView.text = "跳过 $name"
+          return@runOnUiThread
         }
-        .onFailure {
-          runOnUiThread {
-            statusView.text = "失败：${it.message}"
-            refreshAll()
-          }
-        }
+        startTransfer(name, side, move, conflict == Conflict.REPLACE)
+      }
     }.start()
   }
 
-  /** 真正搬文件喵 */
-  private fun copyOne(name: String, side: FbSide, move: Boolean) {
+  /** 真正开始传输（进度对话框 + 线程）喵 */
+  private fun startTransfer(name: String, side: FbSide, move: Boolean, replace: Boolean) {
+    showTransferDialog(if (move) "移动 $name" else "复制 $name")
+    transferCancelled = false
+    statusView.text = "处理 $name…"
+
+    Thread {
+      val result = runCatching {
+        copyOne(name, side, move, replace)
+      }
+      runOnUiThread {
+        dismissTransferDialog()
+        if (transferCancelled) {
+          statusView.text = "已取消 $name"
+        } else {
+          result.onSuccess {
+            statusView.text = "完成 $name"
+          }.onFailure {
+            statusView.text = "失败：${it.message}"
+          }
+        }
+        refreshAll()
+      }
+    }.start()
+  }
+
+  private enum class Conflict { NONE, REPLACE, SKIP }
+
+  /**
+   * 检查目标是否已存在同名项喵（后台线程安全，不阻塞 UI）喵。
+   *
+   * 注意：对话框在 UI 线程弹出，这里用 latch 等结果 —— 调用方在后台线程，
+   * 不能是 UI 线程，否则死锁喵。
+   */
+  private fun checkConflictAsync(name: String, side: FbSide): Conflict {
+    val exists = if (side == FbSide.LOCAL) {
+      val c = sftp ?: return Conflict.NONE
+      c.exists(SftpClient.join(remoteDir, name))
+    } else {
+      val f = File(localDir, name)
+      if (f.exists()) true else if (localScope == FbScope.CHROOT) {
+        NhScripts.suRaw("[ -e '${localDir}/$name' ] && echo y || echo n").second.trim() == "y"
+      } else false
+    }
+    if (!exists) return Conflict.NONE
+    val latch = java.util.concurrent.CountDownLatch(1)
+    var r = Conflict.SKIP
+    runOnUiThread {
+      androidx.appcompat.app.AlertDialog.Builder(this)
+        .setTitle("目标已存在 $name")
+        .setMessage("另一栏已经有一个同名项，要替换它还是跳过？")
+        .setPositiveButton("替换") { _, _ -> r = Conflict.REPLACE; latch.countDown() }
+        .setNegativeButton("跳过") { _, _ -> r = Conflict.SKIP; latch.countDown() }
+        .setOnCancelListener { r = Conflict.SKIP; latch.countDown() }
+        .setCancelable(false)
+        .show()
+    }
+    latch.await(2, java.util.concurrent.TimeUnit.MINUTES)
+    return r
+  }
+
+  private fun showTransferDialog(title: String) {
+    val ll = LinearLayout(this).apply {
+      orientation = LinearLayout.VERTICAL
+      setPadding(GlassUi.dp(this@SftpBrowserActivity, 16), 12,
+        GlassUi.dp(this@SftpBrowserActivity, 16), 12)
+    }
+    val tv = TextView(this).apply {
+      text = "0%"
+      textSize = 13f
+      setTextColor(Color.WHITE)
+    }
+    val pb = android.widget.ProgressBar(this, null,
+      android.R.attr.progressBarStyleHorizontal).apply {
+      max = 100
+      progress = 0
+    }
+    ll.addView(tv); ll.addView(pb)
+    transferProgressBar = pb; transferTextView = tv
+    transferDialog = androidx.appcompat.app.AlertDialog.Builder(this)
+      .setTitle(title)
+      .setView(ll)
+      .setNegativeButton("取消") { _, _ -> transferCancelled = true }
+      .setCancelable(false)
+      .show()
+  }
+
+  private fun dismissTransferDialog() {
+    runCatching { transferDialog?.dismiss() }
+    transferDialog = null; transferProgressBar = null; transferTextView = null
+  }
+
+  private fun updateTransferProgress(percent: Int, bytes: Long, total: Long) {
+    runOnUiThread {
+      transferProgressBar?.progress = percent.coerceIn(0, 100)
+      transferTextView?.text = "$percent%  ($bytes / $total)"
+    }
+  }
+
+  /** 真正搬文件喵（带进度与取消） */
+  private fun copyOne(name: String, side: FbSide, move: Boolean, replace: Boolean = true) {
     val c = sftp ?: throw IllegalStateException("未连接")
+    val srcSize = if (side == FbSide.LOCAL) {
+      if (localScope == FbScope.CHROOT) {
+        NhScripts.suRaw("stat -c %s '$localDir/$name' 2>/dev/null || echo 0").second.trim().toLongOrNull() ?: 0L
+      } else {
+        File(localDir, name).length()
+      }
+    } else {
+      c.size(SftpClient.join(remoteDir, name))
+    }
+
     if (side == FbSide.LOCAL) {
       // 本地 → 远程（上传）喵
       val dst = SftpClient.join(remoteDir, name)
+      if (!replace && c.exists(dst)) return
+      if (transferCancelled) return
+      val localStream: java.io.InputStream
       if (localScope == FbScope.CHROOT) {
         val stage = File(cacheDir, "up_$name")
         val code = NhScripts.suRaw(
           "cp '$localDir/$name' '${stage.absolutePath}' && chmod 644 '${stage.absolutePath}'"
         ).first
         if (code != 0) throw java.io.IOException("root 读取失败")
-        stage.inputStream().use { c.put(it, dst) }
-        stage.delete()
+        localStream = stage.inputStream()
       } else {
-        File(localDir, name).inputStream().use { c.put(it, dst) }
+        localStream = File(localDir, name).inputStream()
+      }
+      localStream.use { input ->
+        c.putWithProgress(input, dst, { bytes ->
+          val pct = if (srcSize > 0) (bytes * 100 / srcSize).toInt() else 0
+          updateTransferProgress(pct, bytes, srcSize)
+        }, { transferCancelled })
+      }
+      if (transferCancelled) {
+        // 取消：删掉远程已写了半截的文件喵
+        runCatching { c.rm(dst) }
+        return
       }
       if (move) NhScripts.suRaw("rm -f '$localDir/$name'")
     } else {
       // 远程 → 本地（下载）喵
       val src = SftpClient.join(remoteDir, name)
+      val dstLocal = if (localScope == FbScope.CHROOT) {
+        File(cacheDir, "down_$name").also { if (it.exists()) it.delete() }
+      } else {
+        File(localDir, name)
+      }
+      dstLocal.outputStream().use { out ->
+        c.getWithProgress(src, out, { bytes ->
+          val pct = if (srcSize > 0) (bytes * 100 / srcSize).toInt() else 0
+          updateTransferProgress(pct, bytes, srcSize)
+        }, { transferCancelled })
+      }
+      if (transferCancelled) {
+        // 取消：删掉本地写了一半的文件喵
+        if (localScope == FbScope.CHROOT) dstLocal.delete() else dstLocal.delete()
+        return
+      }
       if (localScope == FbScope.CHROOT) {
-        val stage = File(cacheDir, "down_$name")
-        stage.outputStream().use { out -> c.get(src, out) }
         val code = NhScripts.suRaw(
-          "mkdir -p '$localDir'; cp '${stage.absolutePath}' '$localDir/$name' && chmod 644 '$localDir/$name'"
+          "mkdir -p '$localDir'; cp '${dstLocal.absolutePath}' '$localDir/$name' && chmod 644 '$localDir/$name'"
         ).first
         if (code != 0) throw java.io.IOException("root 写入失败")
-        stage.delete()
-      } else {
-        File(localDir, name).outputStream().use { out -> c.get(src, out) }
+        dstLocal.delete()
       }
       if (move) c.rm(src)
     }
@@ -861,12 +1011,17 @@ class SftpBrowserActivity : AppCompatActivity() {
             runCatching {
               if (side == FbSide.LOCAL) {
                 val path = if (localDir == "/") "/$name" else "$localDir/$name"
-                val cmd = if (e?.isDir == true) "rm -rf '$path'" else "rm -f '$path'"
+                // 符号链接只删链接本身，绝不递归喵
+                val cmd = if (e?.link == true) "rm -f '$path'"
+                          else if (e?.isDir == true) "rm -rf '$path'"
+                          else "rm -f '$path'"
                 if (NhScripts.suRaw(cmd).first == 0) done++
               } else {
                 val c = sftp ?: return@runCatching
                 val path = SftpClient.join(remoteDir, name)
-                if (e?.isDir == true) c.rmdir(path) else c.rm(path)
+                if (e?.link == true) c.rm(path)
+                else if (e?.isDir == true) c.rmdir(path)
+                else c.rm(path)
                 done++
               }
             }

@@ -45,6 +45,22 @@ class SshConnectActivity : AppCompatActivity() {
       })
     }
 
+    // 从已管理的密钥里选一把喵
+    val managed = SshKeyManager.list(this)
+    if (managed.isNotEmpty()) {
+      page.content.addView(GlassUi.buttonGhost(this, "选择已管理的密钥（${managed.size}）") {
+        val names = managed.map { "${it.name}（${it.type} ${it.bits}）" }.toTypedArray()
+        androidx.appcompat.app.AlertDialog.Builder(this)
+          .setTitle("选择 SSH 密钥")
+          .setItems(names) { _, which ->
+            val k = managed[which]
+            // 把私钥路径指向管理好的私钥文件喵
+            SshKeyManager.privateKeyPath(this, k.id)?.let { keyPathEt.setText(it) }
+          }
+          .show()
+      })
+    }
+
     val card = GlassUi.card(this)
 
     val (hostWrap, host) = GlassUi.input(this, "主机", "example.com", "", false)
@@ -90,6 +106,10 @@ class SshConnectActivity : AppCompatActivity() {
         SshConnectionStore.save(this, target)
         startSftp(target)
       }
+    })
+
+    page.content.addView(GlassUi.buttonGhost(this, "管理 SSH 密钥") {
+      startActivity(Intent(this, SshKeysActivity::class.java))
     })
 
     page.content.addView(GlassUi.note(this,

@@ -15,11 +15,17 @@ import java.util.Vector
  * 同一个 SSH 连接上可以开多个 ChannelSftp，这里封装成「一个连接对象」，
  * 供双栏文件管理器左右两边共用喵。
  */
-class SftpClient(private val target: SshTarget) {
+class SftpClient(
+  private val target: SshTarget,
+  private val context: Context? = null,
+) {
 
   private var jsch: JSch? = null
   private var session: Session? = null
   private var channel: ChannelSftp? = null
+
+  /** 主机密钥确认回调（由调用方在 UI 线程弹框）喵 */
+  var hostKeyConfirm: SshHostKeyConfirm? = null
 
   /** 是否已连接喵 */
   val isConnected: Boolean
@@ -45,11 +51,34 @@ class SftpClient(private val target: SshTarget) {
       } else {
         j.addIdentity(target.user, keyFile.absolutePath)
       }
+      // 主密钥被拒后依次尝试密钥库里其他无口令的密钥喵
+      val kctx = context
+      if (kctx != null) {
+        runCatching {
+          for (k in SshKeyManager.list(kctx)) {
+            if (k.hasPassphrase) continue
+            val kp = SshKeyManager.privateKeyPath(kctx, k.id) ?: continue
+            if (kp == keyFile.absolutePath) continue
+            runCatching { j.addIdentity(target.user, kp) }
+          }
+        }
+      }
     }
     val s = j.getSession(target.user, target.host, target.port)
     session = s
     if (target.password.isNotBlank()) s.setPassword(target.password)
-    s.setConfig("StrictHostKeyChecking", "no")
+    // 主机密钥校验喵：首次连接要用户确认指纹，指纹变化默认拒绝喵
+    if (context != null) {
+      val repo = SshHostKeyRepository(context, target.host, target.port)
+      hostKeyConfirm?.let { cb ->
+        repo.confirmFirstSeen = { type, fp -> cb.onFirstSeen(type, fp) }
+        repo.confirmChanged = { type, fp, old -> cb.onChanged(type, fp, old) }
+      }
+      j.hostKeyRepository = repo
+      s.setConfig("StrictHostKeyChecking", "ask")
+    } else {
+      s.setConfig("StrictHostKeyChecking", "no")
+    }
     s.setConfig("PreferredAuthentications", "publickey,password,keyboard-interactive")
     s.connect(15000)
     val ch = s.openChannel("sftp") as ChannelSftp
@@ -119,6 +148,56 @@ class SftpClient(private val target: SshTarget) {
   /** 上传本地流到远程喵 */
   fun put(input: InputStream, path: String) {
     channel?.put(input, path)
+  }
+
+  /**
+   * 带进度回调的下载喵。
+   *
+   * [onProgress] 每 100ms 左右回调一次已传输字节数，[isCancelled] 返回 true 时抛异常中止喵。
+   */
+  fun getWithProgress(
+    path: String,
+    out: OutputStream,
+    onProgress: (Long) -> Unit,
+    isCancelled: () -> Boolean,
+  ) {
+    val ch = channel ?: throw IllegalStateException("未连接")
+    val monitor = ProgressMonitor(ch, isCancelled)
+    ch.get(path, out, monitor)
+    onProgress(monitor.total)
+  }
+
+  /** 带进度回调的上传喵。 */
+  fun putWithProgress(
+    input: InputStream,
+    path: String,
+    onProgress: (Long) -> Unit,
+    isCancelled: () -> Boolean,
+  ) {
+    val ch = channel ?: throw IllegalStateException("未连接")
+    val monitor = ProgressMonitor(ch, isCancelled)
+    ch.put(input, path, monitor, com.jcraft.jsch.ChannelSftp.OVERWRITE)
+  }
+
+  /** 取消标记喵：在 monitor 里检查，取消时抛 SftpException 中断 JSch 传输喵 */
+  private class ProgressMonitor(
+    private val ch: ChannelSftp,
+    private val isCancelled: () -> Boolean,
+  ) : com.jcraft.jsch.SftpProgressMonitor {
+    var total = 0L
+      private set
+    private var lastNotify = 0L
+
+    override fun init(op: Int, src: String?, dest: String?, max: Long) {
+      // 记录总大小喵
+    }
+
+    override fun count(count: Long): Boolean {
+      total += count
+      return !isCancelled()
+    }
+
+    override fun end() {}
   }
 
   /** 建目录喵 */

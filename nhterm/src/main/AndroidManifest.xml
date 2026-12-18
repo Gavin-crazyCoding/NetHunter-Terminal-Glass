@@ -328,6 +328,10 @@
       android:label="@string/ssh_title"
       android:windowSoftInputMode="adjustResize" />
     <activity
+      android:name=".ssh.SshKeysActivity"
+      android:exported="false"
+      android:label="@string/ssh_keys_title" />
+    <activity
       android:name=".ssh.SftpBrowserActivity"
       android:exported="false"
       android:label="@string/sftp_title"
