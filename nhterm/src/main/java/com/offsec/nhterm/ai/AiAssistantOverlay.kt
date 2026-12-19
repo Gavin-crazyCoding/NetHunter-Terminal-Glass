@@ -119,20 +119,21 @@ class AiAssistantOverlay(private val context: Context) {
   fun showBall() {
     if (ballView != null) return
 
-    val size = dp(52)
-    val ball = TextView(context).apply {
-      text = "AI"
-      textSize = 13f
-      gravity = Gravity.CENTER
-      setTextColor(Color.WHITE)
-      background = GradientDrawable().apply {
-        shape = GradientDrawable.OVAL
-        setColor(Color.parseColor(AiDesign.ACCENT))
-        setStroke(dp(1), Color.parseColor(AiDesign.ACCENT_SOFT))
-      }
-      elevation = dp(8).toFloat()
+    // 与侧边栏工具箱按钮同款喵：
+    //   56dp 圆角方块 + bg_fab_jelly 果冻玻璃（无色透明渐变 + 白描边）
+    //   + 图标 tint glass_on_surface + 15dp 内边距 + elevation 6dp喵
+    val size = dp(56)
+    val ball = android.widget.ImageView(context).apply {
+      setImageResource(com.offsec.nhterm.R.drawable.ic_ai_ball)
+      setColorFilter(androidx.core.content.ContextCompat.getColor(
+        context, com.offsec.nhterm.R.color.glass_on_surface))
+      background = androidx.core.content.ContextCompat.getDrawable(
+        context, com.offsec.nhterm.R.drawable.bg_fab_jelly)
+      val p = dp(15)
+      setPadding(p, p, p, p)
+      elevation = dp(6).toFloat()
+      scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
     }
-    JellyTouch.attach(ball, 0.92f)
 
     val lp = android.view.WindowManager.LayoutParams(
       size, size,
