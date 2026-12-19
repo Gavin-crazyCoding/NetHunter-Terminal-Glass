@@ -852,4 +852,16 @@
   <string name="ai_settings_prompt_reset_confirm">Restore the default system prompt? Your custom text will be cleared.</string>
   <string name="ai_settings_prompt_ok">OK</string>
   <string name="ai_settings_prompt_cancel">Cancel</string>
+  <string name="plugin_title">Plugins</string>
+  <string name="plugin_desc">Extend the app and the AI Agent with third-party plugins. Drop a plugin.json + jar into the plugins folder, then reload.</string>
+  <string name="plugin_dir_hint">Plugins folder</string>
+  <string name="plugin_reload">Reload plugins</string>
+  <string name="plugin_reloaded">Plugins reloaded</string>
+  <string name="plugin_empty">No plugins yet. Developers: place plugin.json and the jar under Android/data/com.offsec.nhterm/files/plugins/&lt;id&gt;/.</string>
+  <string name="plugin_guide">Developer guide</string>
+  <string name="plugin_guide_msg">A plugin is a folder: plugin.json (manifest) + a jar implementing execute(String,String). The entry class needs onLoad(Context) and execute(action,args). Tools declared in plugin.json appear in the Agent tool list automatically.</string>
+  <string name="plugin_enable">Enable</string>
+  <string name="plugin_disable">Disable</string>
+  <string name="plugin_tools">Tools</string>
+  <string name="plugin_error">Error</string>
 </resources>

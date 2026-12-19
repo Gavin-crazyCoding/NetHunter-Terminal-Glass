@@ -59,6 +59,7 @@ object AgentToolRegistry {
     HARDWARE("硬件模块", "Hardware"),
     SYSTEM("系统信息", "System"),
     SETTINGS("外观与设置", "Appearance & Settings"),
+    PLUGIN("插件", "Plugins"),
   }
 
   /**
@@ -245,15 +246,49 @@ object AgentToolRegistry {
       Param("content", ParamType.STRING, "要编码的内容")), group = Group.TOOLKIT),
   )
 
-  /** 按名字找工具喵 */  /** 按名字找工具喵 */
-  fun find(name: String): Tool? = ALL.firstOrNull { it.name == name }
+  /** 按名字找工具喵（内置 + 已启用插件）喵 */
+  fun find(name: String): Tool? =
+    ALL.firstOrNull { it.name == name } ?: findPluginTool(name)
+
+  /** 把插件工具转成内置 Tool 结构喵 */
+  private fun findPluginTool(name: String): Tool? {
+    return com.offsec.nhterm.plugin.PluginManager.findTool(name)?.let { pt ->
+      Tool(
+        name = pt.spec.name,
+        description = pt.spec.description,
+        params = pt.spec.params.map { p ->
+          Param(
+            name = p.name,
+            type = when (p.type.lowercase()) {
+              "integer", "int" -> ParamType.INTEGER
+              "boolean", "bool" -> ParamType.BOOLEAN
+              "enum" -> ParamType.ENUM
+              else -> ParamType.STRING
+            },
+            description = p.description,
+            required = p.required,
+          )
+        },
+        group = Group.PLUGIN,
+      )
+    }
+  }
+
+  /** 所有内置工具 + 插件工具喵 */
+  private fun allWithPlugins(): List<Tool> {
+    val built = ALL.toMutableList()
+    com.offsec.nhterm.plugin.PluginManager.enabledTools().forEach { pt ->
+      built.add(findPluginTool(pt.spec.name) ?: return@forEach)
+    }
+    return built
+  }
 
   /**
    * 把工具表转成 OpenAI function-calling 的 `tools` 数组喵。
    */
   fun toOpenAiTools(): JSONArray {
     val arr = JSONArray()
-    for (tool in ALL) {
+    for (tool in allWithPlugins()) {
       val props = JSONObject()
       val required = JSONArray()
       for (p in tool.params) {
@@ -297,7 +332,7 @@ object AgentToolRegistry {
     appendLine("【身份铁律】")
     appendLine("- 你不是中国移动、不是云盘客服、不是任何外部产品的助手。")
     appendLine("- 用户提到外部产品（移动云盘、运营商 App），你**不了解也不负责**，不要猜、不要编、不要假装知道。")
-    appendLine("- 严禁说「我没有操作客户端的工具」「我无法点击或跳转」—— 你有 ${ALL.size} 个工具，能真的操作。")
+    appendLine("- 严禁说「我没有操作客户端的工具」「我无法点击或跳转」—— 你有 ${allWithPlugins().size} 个工具，能真的操作。")
     appendLine()
     appendLine("【这个 App】")
     appendLine("Kali NetHunter 终端：Kali chroot、图形化工具库、NFC/红外/蓝牙硬件模块、终端会话、外观设置。")
@@ -319,6 +354,7 @@ object AgentToolRegistry {
     appendLine("系统：sys_info / sys_reboot / ps_list / net_connections / net_ping / net_request")
     appendLine("        clipboard_read / clipboard_write / speak / notify / share_text")
     appendLine("AI：ai_settings / ai_session_list")
+    appendLine("插件工具：由第三方开发者提供，出现在「插件」分组，名字以插件声明为准；调法与其它工具完全一样喵")
     appendLine()
     appendLine("【工作方式 —— 用户能做的你也必须能做】")
     appendLine("· 「跑个命令」→ shell_exec。不要只给命令文本，直接执行。")

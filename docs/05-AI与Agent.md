@@ -141,7 +141,45 @@ AI 回复里的 ``` 代码围栏会被拆成独立片段：
 - 顶栏显示语言标签 + **一键复制**按钮（点击写入剪贴板）
 - 普通文字仍走气泡样式；流式输出时一旦出现 ``` 就整体重建为代码块布局
 
-## 十一、已知注意点
+## 十一、插件系统（`plugin/PluginManager.kt` + `PluginApi.kt`）
+
+让第三方开发者**不改源码**就能给 App 与 Agent 增加能力喵。
+
+### 加载流程
+
+```
+App.onCreate → PluginManager.scan()
+  扫描 files/plugins/<id>/plugin.json
+  → 校验字段 → 建 DexClassLoader → 反射入口类
+  → onLoad(appContext) → 工具并入 AgentToolRegistry
+  → 模型可调用喵
+```
+
+AI 设置 →「插件管理」卡片可**重载插件**、查看插件列表、开关启用状态喵。
+
+### 接入点
+
+- `AgentToolRegistry.allWithPlugins()`：内置工具 + 插件工具一起进 `tools` 数组喵
+- `AgentToolRegistry.find(name)`：先查内置，再查插件喵
+- `AgentToolExecutor.dispatch()`：内置工具匹配不到时交给 `PluginManager.execute()` 喵
+- `Group.PLUGIN`：系统提示词里的「插件」分组喵
+- 系统提示词工具数量动态含插件工具喵
+
+### action 类型
+
+- `dex`：调入口类 `execute(action, argsJson)`，返回 JSON 字符串喵
+- `shell`：直接执行 shell 命令，`{参数名}` 用模型参数替换喵
+
+### 稳定性
+
+- 插件崩溃被 catch 住返回 `{"error":...}`，不带崩主 App 喵
+- 禁用/卸载调 `onUnload()` 并释放 classloader 喵
+- 只从 App 私有目录加载 jar 喵
+- 已实测 dex 插件 `test_hello` 被 Agent 成功调用喵
+
+> 完整开发指南见 [`11-插件系统.md`](11-插件系统.md) 喵。
+
+## 十二、已知注意点
 
 - `AiAgent` 工具执行必须在 `worker` 线程，绝不能在主线程同步跑 `su`/扫描（会 ANR）
 - `onSuccess` 里的工具执行整段在后台线程；UI 回调通过 `mainListener` 切主线程

@@ -51,7 +51,15 @@ class AgentToolExecutor(
     return result
   }
 
-  private fun dispatch(name: String, a: JSONObject): String { return when (name) {
+  private fun dispatch(name: String, a: JSONObject): String {
+    // ==================== 插件工具喵 ====================
+    // 内置工具匹配不到时，先让插件系统试；这样插件不用改本文件喵
+    val builtinNames = AgentToolRegistry.ALL.any { it.name == name }
+    if (!builtinNames && com.offsec.nhterm.plugin.PluginManager.findTool(name) != null) {
+      return com.offsec.nhterm.plugin.PluginManager.execute(name, a.toString())
+    }
+
+    return when (name) {
 
     // ==================== Kali 容器喵 ====================
     "chroot_status" -> {

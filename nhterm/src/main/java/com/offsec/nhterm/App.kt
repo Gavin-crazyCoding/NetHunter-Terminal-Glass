@@ -32,6 +32,12 @@ class App : Application() {
     CrashHandler.init()
     NeoInitializer.init(this)
 
+    // 插件系统喵：第三方开发者可通过插件给 App / Agent 增加能力喵
+    runCatching {
+      com.offsec.nhterm.plugin.PluginManager.init(this)
+      com.offsec.nhterm.plugin.PluginManager.scan(this)
+    }
+
     // 记录前台 Activity，供「浮层页面的自绘高斯模糊」抓下层画面喵
     registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
       override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: Bundle?) {}

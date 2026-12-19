@@ -253,6 +253,50 @@ class AiSettingsActivity : AppCompatActivity() {
     })
     c.addView(GlassUi.spaced(this, promptCard))
 
+    // ==================== 插件管理喵 ====================
+    c.addView(GlassUi.sectionTitle(this, getString(R.string.plugin_title)))
+    val pluginCard = GlassUi.card(this)
+    pluginCard.addView(TextView(this).apply {
+      text = getString(R.string.plugin_desc)
+      textSize = 12.5f
+      setTextColor(Color.parseColor(AiDesign.TEXT_SECOND))
+      setLineSpacing(GlassUi.dp(this@AiSettingsActivity, 3).toFloat(), 1f)
+      setPadding(GlassUi.dp(this@AiSettingsActivity, 16), GlassUi.dp(this@AiSettingsActivity, 12),
+        GlassUi.dp(this@AiSettingsActivity, 16), GlassUi.dp(this@AiSettingsActivity, 6))
+    })
+    // 重载插件按钮喵
+    pluginCard.addView(GlassUi.buttonGhost(this, getString(R.string.plugin_reload)) {
+      com.offsec.nhterm.plugin.PluginManager.scan(this)
+      toast(getString(R.string.plugin_reloaded))
+      recreate()
+    })
+    // 开发者说明喵
+    pluginCard.addView(GlassUi.buttonGhost(this, getString(R.string.plugin_guide)) {
+      android.app.AlertDialog.Builder(this)
+        .setTitle(R.string.plugin_guide)
+        .setMessage(R.string.plugin_guide_msg)
+        .setPositiveButton(R.string.ai_settings_prompt_ok, null)
+        .show()
+    })
+    // 插件列表喵
+    com.offsec.nhterm.plugin.PluginManager.scan(this)
+    val plugins = com.offsec.nhterm.plugin.PluginManager.list()
+    if (plugins.isEmpty()) {
+      pluginCard.addView(TextView(this).apply {
+        text = getString(R.string.plugin_empty)
+        textSize = 12f
+        setTextColor(Color.parseColor(AiDesign.TEXT_MUTED))
+        setPadding(GlassUi.dp(this@AiSettingsActivity, 16), GlassUi.dp(this@AiSettingsActivity, 10),
+          GlassUi.dp(this@AiSettingsActivity, 16), GlassUi.dp(this@AiSettingsActivity, 12))
+      })
+    } else {
+      plugins.forEach { p ->
+        pluginCard.addView(pluginRow(p))
+        pluginCard.addView(GlassUi.divider(this))
+      }
+    }
+    c.addView(GlassUi.spaced(this, pluginCard))
+
     // ==================== 当前状态喵 ====================
     c.addView(GlassUi.spaced(this, GlassUi.note(
       this,
@@ -542,6 +586,39 @@ class AiSettingsActivity : AppCompatActivity() {
       }
       .setNegativeButton(R.string.ai_settings_prompt_cancel, null)
       .show()
+  }
+
+  /** 一行插件信息 + 启用开关喵 */
+  private fun pluginRow(p: com.offsec.nhterm.plugin.PluginManager.Plugin): android.view.View {
+    val row = LinearLayout(this).apply {
+      orientation = LinearLayout.HORIZONTAL
+      gravity = android.view.Gravity.CENTER_VERTICAL
+      setPadding(GlassUi.dp(this@AiSettingsActivity, 16), GlassUi.dp(this@AiSettingsActivity, 12),
+        GlassUi.dp(this@AiSettingsActivity, 14), GlassUi.dp(this@AiSettingsActivity, 12))
+    }
+    val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+    info.addView(TextView(this).apply {
+      text = "${p.name}  ·  ${p.version}" + if (p.author.isNotBlank()) "  ·  ${p.author}" else ""
+      textSize = 13.5f
+      setTextColor(Color.parseColor(AiDesign.TEXT_PRIMARY))
+    })
+    info.addView(TextView(this).apply {
+      text = getString(R.string.plugin_tools) + ": " +
+        p.tools.joinToString { it.name } +
+        (if (p.error.isNotBlank()) "  ·  " + getString(R.string.plugin_error) + ": " + p.error else "")
+      textSize = 11f
+      setTextColor(Color.parseColor(if (p.error.isNotBlank()) AiDesign.STATUS_ERR else AiDesign.TEXT_MUTED))
+    })
+    row.addView(info, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+
+    val sw = android.widget.Switch(this).apply {
+      isChecked = p.enabled
+      setOnCheckedChangeListener { _, on ->
+        com.offsec.nhterm.plugin.PluginManager.setEnabled(p.id, on)
+      }
+    }
+    row.addView(sw)
+    return row
   }
 
   private fun toast(msg: String) {

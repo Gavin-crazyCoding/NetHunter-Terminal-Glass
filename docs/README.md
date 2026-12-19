@@ -22,6 +22,7 @@
 | [`08-设置与存储.md`](08-设置与存储.md) | 设置页、偏好键、存储路径、语言、更新 |
 | [`09-构建与发布.md`](09-构建与发布.md) | 构建脚本、签名、版本、GitHub 发布 |
 | [`10-文件索引.md`](10-文件索引.md) | 每个源文件一行说明（约 300 个） |
+| [`11-插件系统.md`](11-插件系统.md) | 第三方插件开发：清单格式、dex/shell 两种 action、加载链路 |
 
 ## 功能总览
 
@@ -34,6 +35,13 @@
 - 终端背景：纯色 / 图片 / 视频（`TerminalBackgroundView`），终端黑底可调透明度
 - 浮动终端窗口（`TerminalDialog`）
 - 其它会话：Android Shell、Root Shell、Emergency Shell、Xorg 会话
+
+### 1.5 插件系统
+
+- 第三方开发者可用 `plugin.json` + DEX jar 扩展 App 与 AI Agent 能力喵
+- 插件工具自动进入 Agent 工具表，模型可直接调用喵
+- 支持 dex（反射调用 execute）与 shell（命令模板）两种 action 喵
+- AI 设置 → 插件管理：重载、查看、开关插件喵
 
 ### 2. 工具箱（侧滑面板）
 

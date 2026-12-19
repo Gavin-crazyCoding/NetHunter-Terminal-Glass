@@ -1,0 +1,55 @@
+# 更新日志（CHANGELOG）
+
+> 记录本 Fork 相对上游 NetHunter Terminal 的增强喵。
+
+## v2026.7.13（当前开发版）
+
+### 新增：插件系统
+
+- 第三方开发者可通过 `plugin.json` + DEX jar 扩展 App 与 AI Agent 能力喵
+- 支持 `dex`（反射调用入口类 `execute(action, argsJson)`）与 `shell`（命令模板）两种 action 喵
+- 插件工具自动进入 Agent 工具表（分组「插件」），模型可直接调用喵
+- AI 设置 →「插件管理」：重载插件、查看列表、开关启用状态喵
+- 稳定性：插件崩溃被隔离返回 `{"error":...}`，禁用时回调 `onUnload()` 并释放 classloader 喵
+- 端到端实测：测试插件 `test_hello` 被模型成功调用并返回结果喵
+- 文档：`docs/11-插件系统.md`（完整开发指南）喵
+
+## v2026.7.12
+
+### AI 面板流体玻璃化
+
+- AI 面板改用与侧边栏同一套 `GlassBackdrop` 材质（抓背景 → 高斯模糊 → 边缘折射/色散 → 冷色 tint → 顶部厚高光 + 底部内阴影 + 双线边缘 + 左上反光点）喵
+- 标题栏按钮、输入框、操作 chip 换成侧边栏的极薄玻璃样式喵
+- 气泡与步骤卡在玻璃模式下改为半透明喵
+- 悬浮球换成与工具箱按钮同款 56dp 果冻玻璃圆角方块喵
+- 面板打开时自动隐藏悬浮球，收起后恢复并保留原位置喵
+
+## v2026.7.11
+
+### AI Agent 流式输出与过程可视化
+
+- `AIClient.chatStream()`：SSE 流式输出，逐字回调 `onDelta`，工具调用增量按 index 拼接喵
+- 文本增量实时渲染到 UI，不再等整段生成完喵
+- `AiStepsCard`：每轮 / 每个工具一行，显示「运行中 → 完成/失败」喵
+- 输入草稿实时存 SharedPreferences，收起/重开/被杀进程都能恢复喵
+- 面板收起再打开走 `reopenWhileBusy()`，不再掐断正在进行的流式请求喵
+- 发送按钮生成中变「停止」，点击即中断请求喵
+
+### 稳定性：修复 ANR 崩溃
+
+- 工具执行（`shell_exec` / `chroot_*` / 扫描）移到后台 worker 线程，主线程不再卡死喵
+- UI 回调统一通过 `mainListener()` 切回主线程喵
+- `cancel()` 置位 + 断网络句柄 + `NhScripts.cancelActive()` 强杀阻塞中的 `su` 子进程喵
+- 流式容错：`Connection: close` 避免 keep-alive 复用导致的 `unexpected end of stream`；已收到内容时按部分结果收尾喵
+
+## v2026.7.10
+
+- 完整开发者文档（`docs/`）喵
+- AI 系统提示词可自定义（默认原文为内置资产）喵
+- Agent 工具补到 73 个，全部有执行分支喵
+- 代码块渲染 + 一键复制按钮喵
+
+## v2026.7.9
+
+- 合并 ZeroTermux-Next 的安全与 UX 逻辑喵
+- 修复 SSH 输入问题喵

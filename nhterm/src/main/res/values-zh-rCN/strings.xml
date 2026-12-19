@@ -700,4 +700,16 @@
   <string name="ai_settings_prompt_reset_confirm">恢复默认系统提示词？自定义文本会被清除。</string>
   <string name="ai_settings_prompt_ok">确定</string>
   <string name="ai_settings_prompt_cancel">取消</string>
+  <string name="plugin_title">插件管理</string>
+  <string name="plugin_desc">让第三方开发者通过插件扩展 App 与 AI Agent 的能力。把 plugin.json 和 jar 放进插件目录后点重载即可。</string>
+  <string name="plugin_dir_hint">插件目录</string>
+  <string name="plugin_reload">重载插件</string>
+  <string name="plugin_reloaded">插件已重新加载</string>
+  <string name="plugin_empty">还没有插件喵。开发者请把 plugin.json 和 jar 放到 Android/data/com.offsec.nhterm/files/plugins/&lt;id&gt;/ 目录下。</string>
+  <string name="plugin_guide">开发者说明</string>
+  <string name="plugin_guide_msg">一个插件就是一个目录：plugin.json（清单）+ 一个实现了 execute(String,String) 的 jar。入口类需要 onLoad(Context) 和 execute(action,args)。plugin.json 里声明的工具会自动进入 Agent 工具表喵。</string>
+  <string name="plugin_enable">启用</string>
+  <string name="plugin_disable">禁用</string>
+  <string name="plugin_tools">工具</string>
+  <string name="plugin_error">错误</string>
 </resources>
