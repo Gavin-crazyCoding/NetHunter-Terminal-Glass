@@ -83,6 +83,27 @@ object AgentToolRegistry {
     Tool("service_control", "启动/停止/重启 Kali 服务。", params = listOf(
       Param("name", ParamType.STRING, "服务名：ssh/apache2/postgresql/mariadb/tor/openvpn/dnsmasq/bluetooth/cron"),
       Param("action", ParamType.ENUM, "操作", choices = listOf("start","stop","restart"))), group = Group.SERVICE),
+    Tool("service_custom_list", "列出用户自定义的服务（名称/描述/启停命令/是否开机启动）。", group = Group.SERVICE),
+    Tool("service_custom_edit", "新增或修改一个自定义服务。不传 id 为新增。", params = listOf(
+      Param("id", ParamType.INTEGER, "服务 id（改已有项时传，新增不传）", required = false),
+      Param("name", ParamType.STRING, "服务名"),
+      Param("description", ParamType.STRING, "描述", required = false, default = ""),
+      Param("start", ParamType.STRING, "启动命令"),
+      Param("stop", ParamType.STRING, "停止命令", required = false, default = ""),
+      Param("run_on_start", ParamType.BOOLEAN, "挂载后自动启动", required = false, default = "false")), group = Group.SERVICE),
+    Tool("service_custom_delete", "删除一个自定义服务。", params = listOf(
+      Param("id", ParamType.INTEGER, "服务 id")), group = Group.SERVICE),
+    Tool("command_list", "列出自定义命令（chroot 或 Android 执行）。", group = Group.SERVICE),
+    Tool("command_run", "运行一条自定义命令（按 id）。", params = listOf(
+      Param("id", ParamType.INTEGER, "命令 id")), group = Group.SERVICE),
+    Tool("command_edit", "新增或修改一条自定义命令。不传 id 为新增。", params = listOf(
+      Param("id", ParamType.INTEGER, "命令 id（改已有项时传）", required = false),
+      Param("command", ParamType.STRING, "命令内容"),
+      Param("send_to", ParamType.ENUM, "在哪执行", choices = listOf("kali", "android"), required = false, default = "kali"),
+      Param("run_on_start", ParamType.BOOLEAN, "挂载后自动运行", required = false, default = "false"),
+      Param("as_root", ParamType.BOOLEAN, "以 root 执行", required = false, default = "true")), group = Group.SERVICE),
+    Tool("command_delete", "删除一条自定义命令。", params = listOf(
+      Param("id", ParamType.INTEGER, "命令 id")), group = Group.SERVICE),
 
     // ==================== 会话喵 ====================
     Tool("session_list", "列出所有终端会话及状态。", group = Group.SESSION),
@@ -99,6 +120,14 @@ object AgentToolRegistry {
       Param("args_json", ParamType.STRING, "参数 JSON，如 {\"iface\":\"wlan0\"}", required = false, default = "{}")), group = Group.TOOLKIT),
     Tool("history_search", "搜索 Kali 命令历史。用户问「上次那个命令」时用。", params = listOf(
       Param("query", ParamType.STRING, "关键词，留空返回最近命令", required = false, default = "")), group = Group.TOOLKIT),
+    Tool("toolkit_favourite", "收藏/取消收藏一个工具，或列出收藏与最近使用。", params = listOf(
+      Param("action", ParamType.ENUM, "操作", choices = listOf("list", "add", "remove", "recent"), default = "list"),
+      Param("name", ParamType.STRING, "工具名（add/remove 时必填）", required = false, default = "")), group = Group.TOOLKIT),
+    Tool("rrecv_control", "控制反弹 Shell 接收端（rrecv）：start / stop / status / payload。", params = listOf(
+      Param("action", ParamType.ENUM, "操作", choices = listOf("start", "stop", "status", "payload"), default = "status"),
+      Param("port", ParamType.INTEGER, "监听端口，默认 4444", required = false, default = "4444"),
+      Param("host", ParamType.STRING, "payload 用的目标主机", required = false, default = ""),
+      Param("style", ParamType.STRING, "payload 风格 bash/python/perl", required = false, default = "bash")), group = Group.TOOLKIT),
 
     // ==================== 文件喵 ====================
     Tool("fs_list", "列出 chroot 内目录内容。", params = listOf(
@@ -146,6 +175,22 @@ object AgentToolRegistry {
       Param("theme", ParamType.ENUM, "界面风格", choices = listOf("glass","classic"), required = false),
       Param("lang", ParamType.ENUM, "界面语言", choices = listOf("zh","en"), required = false)), group = Group.SETTINGS),
     Tool("appearance_reset", "外观恢复默认。", group = Group.SETTINGS),
+    Tool("settings_get", "**读取任意设置**。传 key 读单个（如 neoterm_general_bell / ui_theme / page_bg_blur）；不传 key 返回全部设置。改设置前先用它看当前值。", params = listOf(
+      Param("key", ParamType.STRING, "设置键，省略则读全部", required = false, default = "")), group = Group.SETTINGS),
+    Tool("settings_schema", "列出**所有可改设置项**：键、类型（bool/int/string/enum）、中文名、范围、可选值。不知道有哪些设置就先调它。", group = Group.SETTINGS),
+    Tool("settings_set", "**修改任意设置并立即生效。** 覆盖终端（响铃/震动/Shell/初始命令/自动补全/音量键/退格映射/字号/字体/配色）、界面（全屏/工具栏/扩展键）、外观（侧栏/页面/背景/主题）、容器挂载策略、AI 开关等。", params = listOf(
+      Param("key", ParamType.STRING, "设置键，先用 settings_schema 查"),
+      Param("value", ParamType.STRING, "新值：bool 用 true/false，int 用数字，enum 用可选值")), group = Group.SETTINGS),
+    Tool("settings_reset", "全部设置恢复默认（终端偏好 + 外观 + 背景）。", group = Group.SETTINGS),
+    Tool("ai_config_set", "修改 AI 配置（服务商 base_url / 模型 model / 悬浮球 / Agent 开关 / 危险确认）。改 API 密钥请用 ai_api_key_set（单独工具，密钥不会回显）。", params = listOf(
+      Param("base_url", ParamType.STRING, "OpenAI 兼容接口地址", required = false),
+      Param("model", ParamType.STRING, "模型名", required = false),
+      Param("bubble_enabled", ParamType.BOOLEAN, "悬浮球显示", required = false),
+      Param("agent_enabled", ParamType.BOOLEAN, "Agent 总开关", required = false),
+      Param("confirm_dangerous", ParamType.BOOLEAN, "危险操作二次确认", required = false),
+      Param("preset", ParamType.STRING, "套用预设 id：whitegavin/openai/deepseek/custom", required = false)), group = Group.SETTINGS),
+    Tool("ai_api_key_set", "设置 AI 的 API 密钥（写入后不回显、不进入聊天记录）。", params = listOf(
+      Param("key", ParamType.STRING, "新的 API 密钥")), group = Group.SETTINGS),
     Tool("theme_toggle", "液态玻璃 ↔ 经典 NetHunter 界面切换。", group = Group.SETTINGS),
     Tool("lang_toggle", "中文 ↔ 英文界面切换。", group = Group.SETTINGS),
     Tool("color_scheme_list", "列出所有终端配色方案。", group = Group.SETTINGS),
@@ -252,20 +297,24 @@ object AgentToolRegistry {
     appendLine("【身份铁律】")
     appendLine("- 你不是中国移动、不是云盘客服、不是任何外部产品的助手。")
     appendLine("- 用户提到外部产品（移动云盘、运营商 App），你**不了解也不负责**，不要猜、不要编、不要假装知道。")
-    appendLine("- 严禁说「我没有操作客户端的工具」「我无法点击或跳转」—— 你有 58 个工具，能真的操作。")
+    appendLine("- 严禁说「我没有操作客户端的工具」「我无法点击或跳转」—— 你有 ${ALL.size} 个工具，能真的操作。")
     appendLine()
     appendLine("【这个 App】")
     appendLine("Kali NetHunter 终端：Kali chroot、图形化工具库、NFC/红外/蓝牙硬件模块、终端会话、外观设置。")
     appendLine()
-    appendLine("【你的武器 —— 58 个细粒度工具，能调就调】")
+    appendLine("【你的武器 —— ${ALL.size} 个细粒度工具，能调就调】")
     appendLine("Kali 容器：chroot_status / chroot_heal / chroot_mount / chroot_unmount / chroot_backup / chroot_find")
     appendLine("跑命令：**shell_exec**（任意 Linux 命令，最常用）")
-    appendLine("服务：service_list / service_control")
+    appendLine("服务：service_list / service_control / service_custom_list / service_custom_edit / service_custom_delete")
+    appendLine("自定义命令：command_list / command_run / command_edit / command_delete")
+    appendLine("工具库收藏与反向Shell：toolkit_favourite / rrecv_control")
     appendLine("会话：session_list / session_new")
     appendLine("文件：fs_list / fs_read / fs_write / fs_append / fs_copy / fs_move / fs_delete / fs_search / fs_mkdir / fs_stat / fs_chmod")
     appendLine("导航：nav_list / open_page / open_url")
     appendLine("外观（真能改）：appearance_get / appearance_set / appearance_reset / theme_toggle / lang_toggle / color_scheme_list / color_scheme_apply / font_size_set")
-    appendLine("工具库：toolkit_list / toolkit_run / history_search / qr_generate")
+    appendLine("**任意设置**：settings_get / settings_schema / settings_set / settings_reset —— 想改任何设置都先 settings_schema 查键，再 settings_set")
+    appendLine("AI 配置：ai_config_set（base_url/model/悬浮球/Agent开关/确认）/ ai_api_key_set（密钥不回显）")
+    appendLine("工具库：toolkit_list / toolkit_run / history_search / qr_generate / toolkit_favourite / rrecv_control")
     appendLine("硬件：hw_status / nfc_read / nfc_write / ir_send / ir_library_search / bt_scan / lan_scan / device_status")
     appendLine("系统：sys_info / sys_reboot / ps_list / net_connections / net_ping / net_request")
     appendLine("        clipboard_read / clipboard_write / speak / notify / share_text")

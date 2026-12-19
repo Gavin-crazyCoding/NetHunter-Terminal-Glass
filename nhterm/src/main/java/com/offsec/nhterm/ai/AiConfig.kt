@@ -25,6 +25,7 @@ object AiConfig {
   private const val KEY_ENABLED = "agent_enabled"
   private const val KEY_BUBBLE = "bubble_enabled"
   private const val KEY_CONFIRM_DANGER = "confirm_dangerous"
+  private const val KEY_SYSTEM_PROMPT = "system_prompt_custom"
 
   // ==================== 默认值喵 ====================
 
@@ -160,6 +161,46 @@ object AiConfig {
   fun onboarded(context: Context): Boolean = prefs(context).getBoolean(KEY_ONBOARDED, false)
   fun setOnboarded(context: Context) {
     prefs(context).edit { putBoolean(KEY_ONBOARDED, true) }
+  }
+
+  // ==================== 系统提示词（可自定义）心跳喵 ====================
+
+  /** 默认系统提示词资源喵（完整原文存在 assets 里） */
+  const val DEFAULT_PROMPT_ASSET = "ai_system_prompt_default.txt"
+
+  /** 读取默认系统提示词喵：优先 assets，读不到则回退内置构建器 */
+  fun defaultSystemPrompt(context: Context): String {
+    val fromAsset = runCatching {
+      context.assets.open(DEFAULT_PROMPT_ASSET).bufferedReader().use { it.readText() }
+    }.getOrNull()
+    if (!fromAsset.isNullOrBlank()) return fromAsset
+    return AgentToolRegistry.systemPrompt()
+  }
+
+  /** 用户自定义的系统提示词喵（空串 = 用默认） */
+  fun customSystemPrompt(context: Context): String =
+    prefs(context).getString(KEY_SYSTEM_PROMPT, "") ?: ""
+
+  /** 当前生效的系统提示词喵：自定义非空用自定义，否则用默认 */
+  fun systemPrompt(context: Context): String {
+    val c = customSystemPrompt(context)
+    return if (c.isNotBlank()) c else defaultSystemPrompt(context)
+  }
+
+  /** 是否用了自定义提示词喵 */
+  fun hasCustomSystemPrompt(context: Context): Boolean =
+    customSystemPrompt(context).isNotBlank()
+
+  /** 保存自定义系统提示词喵（空白视为恢复默认） */
+  fun setSystemPrompt(context: Context, text: String) {
+    val t = text.trim()
+    if (t.isEmpty()) resetSystemPrompt(context)
+    else prefs(context).edit { putString(KEY_SYSTEM_PROMPT, t) }
+  }
+
+  /** 恢复默认系统提示词喵 */
+  fun resetSystemPrompt(context: Context) {
+    prefs(context).edit { remove(KEY_SYSTEM_PROMPT) }
   }
 
   /** 配置是否完整（有密钥）喵 */

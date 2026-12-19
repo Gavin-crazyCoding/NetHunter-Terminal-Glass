@@ -214,6 +214,45 @@ class AiSettingsActivity : AppCompatActivity() {
     ) { on -> AiConfig.setConfirmDangerous(this, on) })
     c.addView(GlassUi.spaced(this, behaviorCard))
 
+    // ==================== 系统提示词（可自定义）喵 ====================
+    c.addView(GlassUi.sectionTitle(this, getString(R.string.ai_settings_prompt_title)))
+    val promptCard = GlassUi.card(this)
+    promptCard.addView(TextView(this).apply {
+      text = getString(R.string.ai_settings_prompt_desc)
+      textSize = 12.5f
+      setTextColor(Color.parseColor(AiDesign.TEXT_SECOND))
+      setLineSpacing(GlassUi.dp(this@AiSettingsActivity, 3).toFloat(), 1f)
+      setPadding(GlassUi.dp(this@AiSettingsActivity, 16), GlassUi.dp(this@AiSettingsActivity, 12),
+        GlassUi.dp(this@AiSettingsActivity, 16), GlassUi.dp(this@AiSettingsActivity, 6))
+    })
+    promptCard.addView(TextView(this).apply {
+      val custom = AiConfig.hasCustomSystemPrompt(this@AiSettingsActivity)
+      text = (if (custom) getString(R.string.ai_settings_prompt_custom)
+              else getString(R.string.ai_settings_prompt_default)) +
+        " · " + getString(if (custom) R.string.ai_settings_prompt_custom_note
+                           else R.string.ai_settings_prompt_default_note)
+      textSize = 12f
+      setTextColor(Color.parseColor(if (custom) AiDesign.STATUS_OK else AiDesign.TEXT_MUTED))
+      setPadding(GlassUi.dp(this@AiSettingsActivity, 16), 0,
+        GlassUi.dp(this@AiSettingsActivity, 16), GlassUi.dp(this@AiSettingsActivity, 8))
+    })
+    promptCard.addView(GlassUi.buttonGhost(this, getString(R.string.ai_settings_prompt_edit)) {
+      editSystemPromptDialog()
+    })
+    promptCard.addView(GlassUi.buttonGhost(this, getString(R.string.ai_settings_prompt_reset)) {
+      android.app.AlertDialog.Builder(this)
+        .setTitle(R.string.ai_settings_prompt_title)
+        .setMessage(R.string.ai_settings_prompt_reset_confirm)
+        .setPositiveButton(R.string.ai_settings_prompt_ok) { _, _ ->
+          AiConfig.resetSystemPrompt(this)
+          toast(getString(R.string.ai_settings_prompt_reset_done))
+          recreate()
+        }
+        .setNegativeButton(R.string.ai_settings_prompt_cancel, null)
+        .show()
+    })
+    c.addView(GlassUi.spaced(this, promptCard))
+
     // ==================== 当前状态喵 ====================
     c.addView(GlassUi.spaced(this, GlassUi.note(
       this,
@@ -461,6 +500,48 @@ class AiSettingsActivity : AppCompatActivity() {
         }
       }
     )
+  }
+
+  /** 编辑系统提示词对话框喵：预填当前生效的提示词，保存为空即恢复默认喵 */
+  private fun editSystemPromptDialog() {
+    val current = AiConfig.systemPrompt(this)
+    val et = android.widget.EditText(this).apply {
+      setText(current)
+      gravity = Gravity.TOP or Gravity.START
+      textSize = 12f
+      setPadding(GlassUi.dp(this@AiSettingsActivity, 12), GlassUi.dp(this@AiSettingsActivity, 10),
+        GlassUi.dp(this@AiSettingsActivity, 12), GlassUi.dp(this@AiSettingsActivity, 10))
+      isSingleLine = false
+      minLines = 12
+      maxLines = 20
+    }
+    val scroll = android.widget.ScrollView(this).apply {
+      addView(et)
+      layoutParams = LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        GlassUi.dp(this@AiSettingsActivity, 360))
+    }
+    android.app.AlertDialog.Builder(this)
+      .setTitle(R.string.ai_settings_prompt_edit)
+      .setView(scroll)
+      .setPositiveButton(R.string.ai_settings_prompt_ok) { _, _ ->
+        val text = et.text?.toString().orEmpty()
+        if (text.isBlank() || text.trim() == AiConfig.defaultSystemPrompt(this).trim()) {
+          AiConfig.resetSystemPrompt(this)
+          toast(getString(R.string.ai_settings_prompt_reset_done))
+        } else {
+          AiConfig.setSystemPrompt(this, text)
+          toast(getString(R.string.ai_settings_prompt_saved))
+        }
+        recreate()
+      }
+      .setNeutralButton(R.string.ai_settings_prompt_reset) { _, _ ->
+        AiConfig.resetSystemPrompt(this)
+        toast(getString(R.string.ai_settings_prompt_reset_done))
+        recreate()
+      }
+      .setNegativeButton(R.string.ai_settings_prompt_cancel, null)
+      .show()
   }
 
   private fun toast(msg: String) {

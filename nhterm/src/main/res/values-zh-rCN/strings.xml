@@ -686,4 +686,18 @@
   <string name="nh_btn_kali_term">切换到 Kali 终端</string>
   <string name="nh_btn_kali_check">自检终端环境</string>
   <string name="kali_term_switched">已切换到 Kali 环境，新建会话生效喵</string>
+  <string name="ai_settings_prompt_title">系统提示词</string>
+  <string name="ai_settings_prompt_desc">修改发给模型的系统指令，保存在本机。工具和设置功能不受影响。</string>
+  <string name="ai_settings_prompt_edit">编辑系统提示词</string>
+  <string name="ai_settings_prompt_reset">恢复默认</string>
+  <string name="ai_settings_prompt_custom">自定义</string>
+  <string name="ai_settings_prompt_default">默认</string>
+  <string name="ai_settings_prompt_saved">系统提示词已保存</string>
+  <string name="ai_settings_prompt_reset_done">已恢复默认系统提示词</string>
+  <string name="ai_settings_prompt_hint">系统提示词</string>
+  <string name="ai_settings_prompt_custom_note">当前使用自定义提示词，会替代默认提示词发送。</string>
+  <string name="ai_settings_prompt_default_note">当前使用默认提示词。</string>
+  <string name="ai_settings_prompt_reset_confirm">恢复默认系统提示词？自定义文本会被清除。</string>
+  <string name="ai_settings_prompt_ok">确定</string>
+  <string name="ai_settings_prompt_cancel">取消</string>
 </resources>

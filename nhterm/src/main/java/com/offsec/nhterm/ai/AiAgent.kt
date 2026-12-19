@@ -74,7 +74,7 @@ class AiAgent(
 
     val freshSystem = JSONObject()
       .put("role", "system")
-      .put("content", AgentToolRegistry.systemPrompt())
+      .put("content", AiConfig.systemPrompt(context))
 
     // 丢掉历史里所有 system 消息，换成最新这版喵
     val cleaned = JSONArray()
@@ -136,7 +136,7 @@ class AiAgent(
     if (!firstIsSystem) {
       val fresh = JSONObject()
         .put("role", "system")
-        .put("content", AgentToolRegistry.systemPrompt())
+        .put("content", AiConfig.systemPrompt(context))
       val rebuilt = JSONArray()
       rebuilt.put(fresh)
       for (i in 0 until history.length()) rebuilt.put(history.opt(i))
@@ -144,7 +144,7 @@ class AiAgent(
     } else {
       // 已有 system，但可能是旧版 —— 直接覆盖喵
       runCatching {
-        history.optJSONObject(0)?.put("content", AgentToolRegistry.systemPrompt())
+        history.optJSONObject(0)?.put("content", AiConfig.systemPrompt(context))
       }
     }
     runCatching {

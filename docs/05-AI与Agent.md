@@ -19,6 +19,10 @@
 
 ## 三、Agent（`ai/AiAgent.kt` + `AgentToolExecutor.kt` + `AgentToolRegistry.kt`）
 
+> 工具总数 64（注册表 `AgentToolRegistry.ALL`，执行器 `AgentToolExecutor.dispatch` 一一对应）。
+> 新增的通用设置工具：`settings_get` / `settings_schema` / `settings_set` / `settings_reset`、
+> `ai_config_set` / `ai_api_key_set`，由 `ai/AppSettings.kt` 统一读写各类设置（API 密钥不回显）。
+
 ### 循环
 
 ```
@@ -69,7 +73,14 @@
 
 设计 token：8px 栅格、中性灰阶层次、单一主色小面积；保留流体玻璃 + 果冻效果。
 
-## 九、已知注意点
+## 九、代码块渲染（`ai/AiCodeBlock.kt`）
+
+AI 回复里的 ``` 代码围栏会被拆成独立片段：
+- 深色底 + 细边框 + 圆角的代码框（等宽字体、横向滚动不折行）
+- 顶栏显示语言标签 + **一键复制**按钮（点击写入剪贴板）
+- 普通文字仍走气泡样式；流式输出时一旦出现 ``` 就整体重建为代码块布局
+
+## 十、已知注意点
 
 - `AiAgent` 工具执行在主线程之外（网络/IO），UI 回调必须切主线程
 - 会话切换时 `history` 整体替换，注意与 `onHistoryChanged` 的持久化顺序

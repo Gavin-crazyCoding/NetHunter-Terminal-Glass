@@ -104,6 +104,104 @@ class AgentToolExecutor(
       "{\"success\":$ok,\"service\":\"$n\",\"action\":\"$act\",\"output\":\"${esc(msg.take(300))}\"}"
     }
 
+    // ==================== 自定义服务与命令喵 ====================
+    "service_custom_list" -> {
+      val list = com.offsec.nhterm.tools.NhStore.loadServices(context)
+      org.json.JSONObject().put("services", org.json.JSONArray().also { arr ->
+        list.forEach { s ->
+          arr.put(org.json.JSONObject()
+            .put("id", s.id).put("name", s.name).put("description", s.description)
+            .put("start", s.commandForStart).put("stop", s.commandForStop)
+            .put("run_on_start", s.runOnChrootStart))
+        }
+      }).toString()
+    }
+
+    "service_custom_edit" -> {
+      val list = com.offsec.nhterm.tools.NhStore.loadServices(context).toMutableList()
+      val id = if (a.has("id")) a.optLong("id", 0L) else 0L
+      val name = a.optString("name", "").trim()
+      if (name.isEmpty()) return err("缺少 name")
+      val existing = list.firstOrNull { it.id == id && id != 0L }
+      if (existing != null) {
+        existing.name = name
+        existing.description = a.optString("description", existing.description)
+        if (a.has("start")) existing.commandForStart = a.optString("start")
+        if (a.has("stop")) existing.commandForStop = a.optString("stop")
+        if (a.has("run_on_start")) existing.runOnChrootStart = a.optBoolean("run_on_start")
+      } else {
+        val newId = (list.maxOfOrNull { it.id } ?: 0L) + 1L
+        list.add(com.offsec.nhterm.tools.KaliService(
+          id = newId, name = name,
+          description = a.optString("description", ""),
+          commandForStart = a.optString("start", ""),
+          commandForStop = a.optString("stop", ""),
+          runOnChrootStart = a.optBoolean("run_on_start", false),
+        ))
+      }
+      com.offsec.nhterm.tools.NhStore.saveServices(context, list)
+      org.json.JSONObject().put("success", true).put("count", list.size).toString()
+    }
+
+    "service_custom_delete" -> {
+      val id = a.optLong("id", 0L)
+      val list = com.offsec.nhterm.tools.NhStore.loadServices(context).toMutableList()
+      val removed = list.removeAll { it.id == id }
+      com.offsec.nhterm.tools.NhStore.saveServices(context, list)
+      org.json.JSONObject().put("success", removed).put("count", list.size).toString()
+    }
+
+    "command_list" -> {
+      val list = com.offsec.nhterm.tools.NhStore.loadCommands(context)
+      org.json.JSONObject().put("commands", org.json.JSONArray().also { arr ->
+        list.forEach { c ->
+          arr.put(org.json.JSONObject()
+            .put("id", c.id).put("command", c.command).put("send_to", c.sendTo)
+            .put("run_on_start", c.runOnChrootStart).put("as_root", c.execAsRoot))
+        }
+      }).toString()
+    }
+
+    "command_run" -> {
+      val id = a.optLong("id", 0L)
+      val c = com.offsec.nhterm.tools.NhStore.loadCommands(context).firstOrNull { it.id == id }
+        ?: return err("没有这条命令 id=$id")
+      val (ok, out) = com.offsec.nhterm.tools.NhRunner.runCommand(c)
+      org.json.JSONObject().put("success", ok).put("output", out.trim().take(2000)).toString()
+    }
+
+    "command_edit" -> {
+      val list = com.offsec.nhterm.tools.NhStore.loadCommands(context).toMutableList()
+      val id = if (a.has("id")) a.optLong("id", 0L) else 0L
+      val cmd = a.optString("command", "").trim()
+      if (cmd.isEmpty()) return err("缺少 command")
+      val existing = list.firstOrNull { it.id == id && id != 0L }
+      if (existing != null) {
+        existing.command = cmd
+        if (a.has("send_to")) existing.sendTo = a.optString("send_to")
+        if (a.has("run_on_start")) existing.runOnChrootStart = a.optBoolean("run_on_start")
+        if (a.has("as_root")) existing.execAsRoot = a.optBoolean("as_root")
+      } else {
+        val newId = (list.maxOfOrNull { it.id } ?: 0L) + 1L
+        list.add(com.offsec.nhterm.tools.CustomCommand(
+          id = newId, command = cmd,
+          sendTo = a.optString("send_to", "kali"),
+          runOnChrootStart = a.optBoolean("run_on_start", false),
+          execAsRoot = a.optBoolean("as_root", true),
+        ))
+      }
+      com.offsec.nhterm.tools.NhStore.saveCommands(context, list)
+      org.json.JSONObject().put("success", true).put("count", list.size).toString()
+    }
+
+    "command_delete" -> {
+      val id = a.optLong("id", 0L)
+      val list = com.offsec.nhterm.tools.NhStore.loadCommands(context).toMutableList()
+      val removed = list.removeAll { it.id == id }
+      com.offsec.nhterm.tools.NhStore.saveCommands(context, list)
+      org.json.JSONObject().put("success", removed).put("count", list.size).toString()
+    }
+
     // ==================== 终端会话喵 ====================
     "session_list" -> {
       // 会话信息由 AgentHost 注入喵
@@ -184,6 +282,59 @@ class AgentToolExecutor(
       )
       "{\"exit_code\":$code,\"tool\":\"$id\",\"command\":\"${esc(command.take(300))}\"," +
         "\"output\":\"${esc(out.trim().take(3000))}\"}"
+    }
+
+    "toolkit_favourite" -> {
+      val action = a.optString("action", "list")
+      val name = a.optString("name", "").trim()
+      val repo = com.offsec.nhterm.tools.ToolRepository
+      repo.init(context)
+      when (action) {
+        "list" -> org.json.JSONObject()
+          .put("favourites", org.json.JSONArray(repo.favourites().toList()))
+          .put("recent", org.json.JSONArray(repo.recent().toList()))
+          .toString()
+        "recent" -> org.json.JSONObject()
+          .put("recent", org.json.JSONArray(repo.recent().toList()))
+          .toString()
+        "add", "remove" -> {
+          if (name.isEmpty()) return err("缺少 name")
+          val now = repo.isFavourite(name)
+          val want = action == "add"
+          val ok = if (now == want) true else repo.toggleFavourite(name)
+          org.json.JSONObject().put("success", ok).put("name", name).put("favourite", want).toString()
+        }
+        else -> err("action 只能是 list/add/remove/recent")
+      }
+    }
+
+    "rrecv_control" -> {
+      val action = a.optString("action", "status")
+      val port = a.optInt("port", 4444).coerceIn(1, 65535)
+      when (action) {
+        "status" -> org.json.JSONObject()
+          .put("deployed", com.offsec.nhterm.tools.RrecvManager.isDeployed())
+          .put("running", com.offsec.nhterm.tools.RrecvManager.isRunning(port))
+          .put("port", port)
+          .put("log", esc(com.offsec.nhterm.tools.RrecvManager.readLog().take(1000)))
+          .toString()
+        "start" -> {
+          val (ok, msg) = com.offsec.nhterm.tools.RrecvManager.start(port)
+          org.json.JSONObject().put("success", ok).put("message", esc(msg)).toString()
+        }
+        "stop" -> {
+          val (ok, msg) = com.offsec.nhterm.tools.RrecvManager.stop(port)
+          org.json.JSONObject().put("success", ok).put("message", esc(msg)).toString()
+        }
+        "payload" -> {
+          val host = a.optString("host", "").trim()
+          if (host.isEmpty()) return err("缺少 host")
+          val style = a.optString("style", "bash")
+          org.json.JSONObject().put("payload",
+            com.offsec.nhterm.tools.RrecvManager.buildPayload(host, port.toString(), style)).toString()
+        }
+        else -> err("action 只能是 start/stop/status/payload")
+      }
     }
 
     "history_search" -> {
@@ -352,6 +503,105 @@ class AgentToolExecutor(
       com.offsec.nhterm.tools.PanelAppearance.reset()
       AgentHostBridge.requestRecreate()
       org.json.JSONObject().put("success", true).put("note", "外观已恢复默认").toString()
+    }
+
+    // ==================== 任意设置读写喵 ====================
+    "settings_get" -> {
+      val key = a.optString("key", "").trim()
+      if (key.isEmpty()) {
+        org.json.JSONObject().put("settings", AppSettings.getAll(context)).toString()
+      } else {
+        // API 密钥永不回显喵
+        if (key == "api_key") {
+          org.json.JSONObject().put("key", "api_key")
+            .put("set", AiConfig.apiKey(context).isNotBlank())
+            .put("note", "密钥不回显，用 ai_api_key_set 修改").toString()
+        } else {
+          val v = AppSettings.get(context, key)
+          org.json.JSONObject().put("key", key).put("value", v).toString()
+        }
+      }
+    }
+
+    "settings_schema" -> {
+      val arr = AppSettings.specJson()
+      // 附上每项当前值，模型不用再查一遍喵
+      for (i in 0 until arr.length()) {
+        val o = arr.optJSONObject(i) ?: continue
+        o.put("current", AppSettings.get(context, o.optString("key")))
+      }
+      org.json.JSONObject()
+        .put("count", arr.length())
+        .put("settings", arr)
+        .put("note", "改设置: settings_set(key, value)；布尔用 true/false，枚举用 choices 里的值")
+        .toString()
+    }
+
+    "settings_set" -> {
+      val key = a.optString("key", "").trim()
+      if (key.isEmpty()) return err("缺少 key")
+      val value = if (a.has("value")) a.opt("value").toString() else return err("缺少 value")
+      if (key == "api_key") {
+        // 走专用工具，避免密钥被回显喵
+        if (value.isBlank()) return err("密钥不能为空")
+        AiConfig.setApiKey(context, value)
+        return org.json.JSONObject().put("success", true).put("key", "api_key")
+          .put("note", "密钥已更新（不回显）").toString()
+      }
+      val r = AppSettings.set(context, key, value)
+      if (r != "ok") return err(r)
+      AgentHostBridge.requestRecreate()
+      org.json.JSONObject().put("success", true).put("key", key).put("value", value)
+        .put("note", "已写入，界面会重建生效").toString()
+    }
+
+    "settings_reset" -> {
+      AppSettings.resetAll(context)
+      AgentHostBridge.requestRecreate()
+      org.json.JSONObject().put("success", true)
+        .put("note", "终端偏好 + 外观 + 背景已恢复默认").toString()
+    }
+
+    "ai_config_set" -> {
+      val changed = org.json.JSONArray()
+      val presetId = a.optString("preset", "").trim()
+      if (presetId.isNotEmpty()) {
+        val preset = AiConfig.PRESETS.firstOrNull { it.id == presetId }
+          ?: return err("没有这个预设: $presetId（可选 whitegavin/openai/deepseek/custom）")
+        AiConfig.applyPreset(context, preset)
+        changed.put("preset=$presetId")
+      }
+      if (a.has("base_url")) {
+        val v = a.optString("base_url").trim()
+        if (v.isEmpty()) return err("base_url 不能为空")
+        AiConfig.setBaseUrl(context, v); changed.put("base_url=$v")
+      }
+      if (a.has("model")) {
+        val v = a.optString("model").trim()
+        if (v.isEmpty()) return err("model 不能为空")
+        AiConfig.setModel(context, v); changed.put("model=$v")
+      }
+      if (a.has("bubble_enabled")) {
+        val b = a.optBoolean("bubble_enabled", true)
+        AiConfig.setBubbleEnabled(context, b); changed.put("bubble_enabled=$b")
+      }
+      if (a.has("agent_enabled")) {
+        val b = a.optBoolean("agent_enabled", true)
+        AiConfig.setAgentEnabled(context, b); changed.put("agent_enabled=$b")
+      }
+      if (a.has("confirm_dangerous")) {
+        val b = a.optBoolean("confirm_dangerous", true)
+        AiConfig.setConfirmDangerous(context, b); changed.put("confirm_dangerous=$b")
+      }
+      org.json.JSONObject().put("success", changed.length() > 0).put("changed", changed)
+        .put("note", if (changed.length() == 0) "没有传任何参数" else "已生效").toString()
+    }
+
+    "ai_api_key_set" -> {
+      val key = a.optString("key", "").trim()
+      if (key.isEmpty()) return err("缺少 key")
+      AiConfig.setApiKey(context, key)
+      org.json.JSONObject().put("success", true).put("note", "密钥已更新（不回显）").toString()
     }
 
     "theme_toggle" -> {

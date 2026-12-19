@@ -62,7 +62,7 @@ class AiAssistantOverlay(private val context: Context) {
   private var busy = false
 
   /** 正在生成的回复气泡（面板收起再打开时要补回来）喵 */
-  private var busyBubble: TextView? = null
+  private var busyBubble: View? = null
 
   /** 生成中已累积的文本喵 */
   private var busyText: StringBuilder? = null
@@ -618,7 +618,20 @@ class AiAssistantOverlay(private val context: Context) {
         // 第一个字到了就停掉「思考中」动画喵
         stopBusy()
         sb.append(t)
-        bubble.text = sb.toString()
+        val now = sb.toString()
+        val cur = busyBubble ?: bubble
+        if (now.contains("```")) {
+          // 带代码块的回复：整体重建气泡（AiCodeBlock 负责特殊框 + 复制按钮）喵
+          // 注意喵：必须在 remove 之前取 index，否则会拿到 -1 把气泡插到最上面去喵
+          val idx = chatBox.indexOfChild(cur)
+          chatBox.removeView(cur)
+          val view = AiCodeBlock.render(context, chatBox, now, false, dp(280))
+          chatBox.removeView(view)
+          chatBox.addView(view, idx.coerceIn(0, chatBox.childCount))
+          busyBubble = view
+        } else if (cur is TextView) {
+          cur.text = now
+        }
         scrollToBottom()
       }
 
@@ -663,14 +676,15 @@ class AiAssistantOverlay(private val context: Context) {
           }
         }
         stopBusy()
-        // 面板可能被收起过 —— 优先写当前气泡，没有就退回闭包里的那个喵
+        // 面板可能被收起过 —— 优先用当前气泡，没有就退回闭包里的那个喵
         val target = busyBubble ?: bubble
         busyBubble = null
         busyText = null
         statusLine.text = ""
         if (fullText.isBlank() && sb.isEmpty()) {
           runCatching {
-            target.text = context.getString(com.offsec.nhterm.R.string.ai_empty_reply)
+            if (target is TextView) target.text = context.getString(com.offsec.nhterm.R.string.ai_empty_reply)
+            else appendBubble(context.getString(com.offsec.nhterm.R.string.ai_empty_reply), fromUser = false)
           }
         }
         scrollToBottom()
@@ -682,8 +696,12 @@ class AiAssistantOverlay(private val context: Context) {
         busyBubble = null
         busyText = null
         statusLine.text = ""
-        bubble.text = message
-        bubble.setTextColor(Color.parseColor(AiDesign.STATUS_WARN))
+        if (bubble is TextView) {
+          bubble.text = message
+          bubble.setTextColor(Color.parseColor(AiDesign.STATUS_WARN))
+        } else {
+          appendBubble(message, fromUser = false)
+        }
         // 401/没密钥时给个直达设置的按钮喵
         if (message.contains("密钥") || message.contains("401")) {
           appendAction("去配置 AI") {
@@ -765,30 +783,11 @@ class AiAssistantOverlay(private val context: Context) {
     startBusy()
   }
 
-  private fun appendBubble(text: String, fromUser: Boolean): TextView {
-    val tv = TextView(context).apply {
-      this.text = text
-      textSize = 14f
-      setTextColor(if (fromUser) Color.WHITE else Color.parseColor(AiDesign.TEXT_PRIMARY))
-      setTextIsSelectable(true)
-      setLineSpacing(dp(2).toFloat(), 1f)
-      background = GradientDrawable().apply {
-        setColor(if (fromUser) Color.parseColor(AiDesign.ACCENT_SOFT) else Color.parseColor(AiDesign.SURFACE_ALT))
-        cornerRadius = dp(AiDesign.RADIUS_MD).toFloat()
-      }
-      setPadding(dp(AiDesign.SPACE_MD), dp(AiDesign.SPACE_SM), dp(AiDesign.SPACE_MD), dp(AiDesign.SPACE_SM))
-      layoutParams = LinearLayout.LayoutParams(
-        ViewGroup.LayoutParams.WRAP_CONTENT,
-        ViewGroup.LayoutParams.WRAP_CONTENT,
-      ).apply {
-        topMargin = dp(4)
-        bottomMargin = dp(4)
-        gravity = if (fromUser) Gravity.END else Gravity.START
-      }
-    }
-    chatBox.addView(tv)
+  private fun appendBubble(text: String, fromUser: Boolean): View {
+    // AI 回复里的代码块用 AiCodeBlock 渲染：特殊框 + 一键复制喵
+    val r = AiCodeBlock.render(context, chatBox, text, fromUser, dp(280))
     scrollToBottom()
-    return tv
+    return r
   }
 
   private fun appendAction(label: String, onClick: () -> Unit) {

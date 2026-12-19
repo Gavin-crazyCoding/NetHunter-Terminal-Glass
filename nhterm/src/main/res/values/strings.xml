@@ -838,4 +838,18 @@
   <string name="pref_page_blur_desc">0 = 关闭模糊，越大越模糊（全机型自绘）</string>
   <string name="ssh_keys_title">SSH 密钥</string>
   <string name="ssh_keys_summary">管理 SSH 密钥：生成、查看指纹、删除</string>
+  <string name="ai_settings_prompt_title">System prompt</string>
+  <string name="ai_settings_prompt_desc">Edit the instructions sent to the model. Saved locally. Adding tools and settings keeps working.</string>
+  <string name="ai_settings_prompt_edit">Edit system prompt</string>
+  <string name="ai_settings_prompt_reset">Restore default</string>
+  <string name="ai_settings_prompt_custom">Custom</string>
+  <string name="ai_settings_prompt_default">Default</string>
+  <string name="ai_settings_prompt_saved">System prompt saved</string>
+  <string name="ai_settings_prompt_reset_done">System prompt restored to default</string>
+  <string name="ai_settings_prompt_hint">System prompt</string>
+  <string name="ai_settings_prompt_custom_note">Custom prompt in use. It is sent instead of the default prompt.</string>
+  <string name="ai_settings_prompt_default_note">Default prompt in use.</string>
+  <string name="ai_settings_prompt_reset_confirm">Restore the default system prompt? Your custom text will be cleared.</string>
+  <string name="ai_settings_prompt_ok">OK</string>
+  <string name="ai_settings_prompt_cancel">Cancel</string>
 </resources>
