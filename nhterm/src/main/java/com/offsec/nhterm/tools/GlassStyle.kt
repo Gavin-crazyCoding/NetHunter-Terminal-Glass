@@ -101,8 +101,8 @@ object GlassStyle {
     runCatching {
       val a = PanelAppearance.pageTintAlpha()
       val color = if (a <= 0) Color.TRANSPARENT else Color.argb(a, 8, 12, 18)
-      activity.window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(color))
       activity.window.decorView.setBackgroundColor(color)
+      activity.window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(color))
       enableBackgroundBlur(activity)
     }
   }
@@ -158,8 +158,8 @@ object GlassStyle {
       PanelAppearance.init(activity)
       val a = PanelAppearance.pageTintAlpha()
       val bg = if (a <= 0) Color.TRANSPARENT else Color.argb(a, 8, 12, 18)
-      w.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(bg))
       w.decorView.setBackgroundColor(bg)
+      w.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(bg))
       // 全机型通用：自绘高斯模糊（不依赖 Android 12 系统模糊）喵
       FloatingBlur.apply(activity)
       if (android.os.Build.VERSION.SDK_INT >= 31) {

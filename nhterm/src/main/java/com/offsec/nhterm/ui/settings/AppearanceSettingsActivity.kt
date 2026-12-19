@@ -205,9 +205,9 @@ class AppearanceSettingsActivity : AppCompatActivity() {
         // 立即刷新当前页面与窗口底喵
         runCatching {
           val a = PanelAppearance.pageTintAlpha()
-          act.window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(
+          act.window.decorView.setBackgroundColor(
             if (a <= 0) android.graphics.Color.TRANSPARENT
-            else android.graphics.Color.argb(a, 8, 12, 18)))
+            else android.graphics.Color.argb(a, 8, 12, 18))
           com.offsec.nhterm.tools.FloatingBlur.reapply(act)
         }
       }

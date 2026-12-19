@@ -146,8 +146,10 @@ object FloatingBlur {
     runCatching {
       val w = activity.window
       w.setFormat(android.graphics.PixelFormat.TRANSLUCENT)
-      w.setBackgroundDrawable(bg)
+      // 关键喵：decorView.setBackgroundColor 会覆盖掉 window 的背景（两者是同一个 DecorView 背景），
+      // 所以必须先清空，最后再设模糊背景，否则刚设好的模糊图会被透明色盖掉喵。
       w.decorView.setBackgroundColor(Color.TRANSPARENT)
+      w.setBackgroundDrawable(bg)
       if (android.os.Build.VERSION.SDK_INT >= 31) {
         runCatching { w.setBackgroundBlurRadius(30) }
       }

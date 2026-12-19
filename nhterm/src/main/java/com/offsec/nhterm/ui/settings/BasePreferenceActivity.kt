@@ -54,10 +54,10 @@ abstract class BasePreferenceActivity : PreferenceActivity() {
       // 窗口背景改成透明/可调喵（浮在屏幕上，不再是深蓝底）
       com.offsec.nhterm.tools.PanelAppearance.init(this)
       val a = com.offsec.nhterm.tools.PanelAppearance.pageTintAlpha()
+      window.decorView.setBackgroundColor(android.graphics.Color.TRANSPARENT)
       window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(
         if (a <= 0) android.graphics.Color.TRANSPARENT
         else android.graphics.Color.argb(a, 8, 12, 18)))
-      window.decorView.setBackgroundColor(android.graphics.Color.TRANSPARENT)
       com.offsec.nhterm.tools.GlassStyle.enableBackgroundBlur(this)
       // 列表装饰只设一次背景（幂等，不会重复触发重绘）喵
       window.decorView.postDelayed({
