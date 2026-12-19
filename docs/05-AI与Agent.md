@@ -19,9 +19,17 @@
 
 ## 三、Agent（`ai/AiAgent.kt` + `AgentToolExecutor.kt` + `AgentToolRegistry.kt`）
 
-> 工具总数 64（注册表 `AgentToolRegistry.ALL`，执行器 `AgentToolExecutor.dispatch` 一一对应）。
-> 新增的通用设置工具：`settings_get` / `settings_schema` / `settings_set` / `settings_reset`、
-> `ai_config_set` / `ai_api_key_set`，由 `ai/AppSettings.kt` 统一读写各类设置（API 密钥不回显）。
+> 工具总数 **73**（注册表 `AgentToolRegistry.ALL`，执行器 `AgentToolExecutor.dispatch` 一一对应）。
+>
+> 新增工具：
+> - 通用设置：`settings_get` / `settings_schema` / `settings_set` / `settings_reset`
+>   —— 由 `ai/AppSettings.kt` 统一读写 38 项设置（终端、界面、外观、背景、容器、AI、工具箱）。
+> - AI 配置：`ai_config_set` / `ai_api_key_set`（密钥只写不回显）。
+> - 自定义服务：`service_custom_list` / `service_custom_edit` / `service_custom_delete`。
+> - 自定义命令：`command_list` / `command_run` / `command_edit` / `command_delete`。
+> - 工具收藏与反向 Shell：`toolkit_favourite` / `rrecv_control`。
+>
+> 工具数量动态取自 `ALL.size`，系统提示词里的清单随注册表更新。
 
 ### 循环
 
@@ -64,23 +72,36 @@
 - Agent 开关、危险操作确认开关
 - 入口：设置 → AI 设置；工具箱也有入口
 
-## 七、入口注入（`AiEntry.kt`）
+## 七、系统提示词（可自定义）喵
+
+- 默认提示词：`assets/ai_system_prompt_default.txt`（完整原文，构建时打包进 APK）
+- 读取顺序：`AiConfig.systemPrompt(context)` → 自定义非空用自定义，否则用默认
+  - 自定义存 `nhterm_ai` 的 `system_prompt_custom` 键
+  - 默认资产读不到时回退 `AgentToolRegistry.systemPrompt()` 的内置版本
+- 设置入口：AI 设置页 →「系统提示词」卡片
+  - 状态行显示「自定义 / 默认」
+  - 「编辑系统提示词」弹出全屏文本编辑对话框，预填当前生效文本
+  - 「恢复默认」清除自定义（保存空白或与默认完全相同也会自动恢复默认）
+- `AiAgent` 每次 `loadHistory` / `send` / 覆盖首条时都重新取当前提示词，
+  旧会话也会自动切到最新提示词
+
+## 八、入口注入（`AiEntry.kt`）
 
 「所有地方都要有 AI 接口」：Activity 在 `onCreate` 末尾调 `AiEntry.attach` 即右下角浮出 AI 按钮。
 > 注意：当前版本已改为**悬浮球常驻**（`AiOverlayHost`），固定每页按钮已移除，避免遮挡。
 
-## 八、样式（`AiDesign.kt`）
+## 九、样式（`AiDesign.kt`）
 
 设计 token：8px 栅格、中性灰阶层次、单一主色小面积；保留流体玻璃 + 果冻效果。
 
-## 九、代码块渲染（`ai/AiCodeBlock.kt`）
+## 十、代码块渲染（`ai/AiCodeBlock.kt`）
 
 AI 回复里的 ``` 代码围栏会被拆成独立片段：
 - 深色底 + 细边框 + 圆角的代码框（等宽字体、横向滚动不折行）
 - 顶栏显示语言标签 + **一键复制**按钮（点击写入剪贴板）
 - 普通文字仍走气泡样式；流式输出时一旦出现 ``` 就整体重建为代码块布局
 
-## 十、已知注意点
+## 十一、已知注意点
 
 - `AiAgent` 工具执行在主线程之外（网络/IO），UI 回调必须切主线程
 - 会话切换时 `history` 整体替换，注意与 `onHistoryChanged` 的持久化顺序

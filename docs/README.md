@@ -99,6 +99,15 @@
 4. 改界面必读 [`07-界面与玻璃样式.md`](07-界面与玻璃样式.md) 的主题时机/透明页面规则
 5. 改 SSH 必读 [`06-SSH与SFTP.md`](06-SSH与SFTP.md) 的线程规则
 
+## 2026.7.10 更新
+
+- AI 系统提示词可自定义：AI 设置 →「系统提示词」，可编辑/恢复默认；默认文本在
+  `assets/ai_system_prompt_default.txt`，自定义存 `nhterm_ai` 的 `system_prompt_custom`
+- AI Agent 工具 58 → 73：通用设置读写（`settings_get/schema/set/reset`，覆盖 38 项设置）、
+  `ai_config_set` / `ai_api_key_set`、自定义服务与命令增删改查、工具收藏、rrecv 控制
+- AI 回复代码块特殊框 + 一键复制（`ai/AiCodeBlock.kt`）
+- 修复高斯模糊背景被 `decorView.setBackgroundColor` 覆盖的问题
+
 ## 本次复盘顺手做的优化（2026.7.9 → 文档轮）
 
 | 优化 | 说明 |
