@@ -8,8 +8,10 @@ import androidx.lifecycle.ViewModelProvider
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import java.time.LocalDate
-import java.time.temporal.ChronoUnit
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
 private const val PREFS = "DolphyPassportPrefs"
 
@@ -238,16 +240,15 @@ object DolphyRepository {
     private fun refreshAndLoad(context: Context): DolphyState {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         ensureDolphinName(prefs)
-        val today = LocalDate.now()
+        val today = todayString()
         val lastDayRaw = prefs.getString(KEY_LAST_DAY, null)
-        val lastDay = runCatching { lastDayRaw?.let(LocalDate::parse) }.getOrNull() ?: today
-        val daysBetween = ChronoUnit.DAYS.between(lastDay, today)
+        val daysBetween = daysBetween(lastDayRaw, today)
 
         if(daysBetween > 0) {
             val currentButthurt = prefs.getInt(KEY_BUTTHURT, 0)
-            val bumpedButthurt = (currentButthurt + daysBetween.toInt()).coerceIn(0, BUTTHURT_MAX)
+            val bumpedButthurt = (currentButthurt + daysBetween).coerceIn(0, BUTTHURT_MAX)
             prefs.edit()
-                .putString(KEY_LAST_DAY, today.toString())
+                .putString(KEY_LAST_DAY, today)
                 .putInt(KEY_BUTTHURT, bumpedButthurt)
                 .putInt(KEY_DAILY_NFC, 0)
                 .putInt(KEY_DAILY_IR, 0)
@@ -256,7 +257,7 @@ object DolphyRepository {
                 .putInt(KEY_DAILY_BUTTHURT, 0)
                 .apply()
         } else if(lastDayRaw == null) {
-            prefs.edit().putString(KEY_LAST_DAY, today.toString()).apply()
+            prefs.edit().putString(KEY_LAST_DAY, today).apply()
         }
 
         return DolphyState(
@@ -276,10 +277,10 @@ object DolphyRepository {
 
     fun initializeNewUser(context: Context) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val today = LocalDate.now()
+        val today = todayString()
         if (prefs.getString(KEY_LAST_DAY, null) == null) {
             prefs.edit()
-                .putString(KEY_LAST_DAY, today.toString())
+                .putString(KEY_LAST_DAY, today)
                 .putInt(KEY_BUTTHURT, 0)
                 .putInt(KEY_ICOUNTER, 0)
                 .putString(KEY_DOLPHIN_NAME, generateDolphinName())
@@ -344,6 +345,28 @@ object DolphyRepository {
             prefs.edit().putString(KEY_DOLPHIN_NAME, generateDolphinName()).apply()
         }
     }
+    /** 今天的 yyyy-MM-dd 字符串（用 Calendar 实现，minSdk 21 兼容）喵 */
+    private fun todayString(): String =
+        SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+
+    /** 两个 yyyy-MM-dd 之间相差的天数喵（解析失败返回 0） */
+    private fun daysBetween(from: String?, to: String): Int {
+        if (from == null) return 0
+        return try {
+            val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+            val a = fmt.parse(from) ?: return 0
+            val b = fmt.parse(to) ?: return 0
+            val ca = Calendar.getInstance().apply { time = a }
+            val cb = Calendar.getInstance().apply { time = b }
+            // 归零到当天零点，避免夏令时/时分秒误差喵
+            ca.set(Calendar.HOUR_OF_DAY, 0); ca.set(Calendar.MINUTE, 0)
+            ca.set(Calendar.SECOND, 0); ca.set(Calendar.MILLISECOND, 0)
+            cb.set(Calendar.HOUR_OF_DAY, 0); cb.set(Calendar.MINUTE, 0)
+            cb.set(Calendar.SECOND, 0); cb.set(Calendar.MILLISECOND, 0)
+            ((cb.timeInMillis - ca.timeInMillis) / 86_400_000L).toInt()
+        } catch (e: Exception) { 0 }
+    }
+
 }
 
 private val dolphinNameLeft = listOf(
@@ -409,5 +432,7 @@ class DolphyViewModelFactory(private val application: Application) : ViewModelPr
         }
         throw IllegalArgumentException("Unknown ViewModel class")
     }
+
+
 }
 

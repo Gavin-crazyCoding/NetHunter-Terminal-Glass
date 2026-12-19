@@ -10,7 +10,7 @@ import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.MessageDigest
-import java.util.Base64
+import android.util.Base64
 
 /**
  * SSH 密钥统一管理喵。
@@ -122,7 +122,7 @@ object SshKeyManager {
         else -> "ssh-ed25519"
       }
       val blobBytes = kp.publicKeyBlob ?: ByteArray(0)
-      val blob = Base64.getEncoder().encodeToString(blobBytes)
+      val blob = Base64.encodeToString(blobBytes, Base64.NO_WRAP)
       val pubLine = "$typeName $blob nhterm-$name"
       val fp = sha256Fingerprint(blob)
 
@@ -174,7 +174,7 @@ object SshKeyManager {
       val ident = jch.getIdentityRepository().getIdentities().firstOrNull { it.name == id }
       val blob = ident?.publicKeyBlob
       val pubLine = if (blob != null) {
-        val enc = Base64.getEncoder().encodeToString(blob)
+        val enc = Base64.encodeToString(blob, Base64.NO_WRAP)
         val typeName = when {
           pubLineStartsWith(blob, "ssh-ed25519") -> "ssh-ed25519"
           pubLineStartsWith(blob, "ecdsa-sha2-nistp384") -> "ecdsa-sha2-nistp384"
@@ -201,16 +201,16 @@ object SshKeyManager {
     }.getOrNull()
 
   private fun pubLineStartsWith(blob: ByteArray, prefix: String): Boolean {
-    val body = Base64.getDecoder().decode(blob)
-    return body.size > 4 && body.size >= prefix.length + 4 &&
-      String(body, 4, prefix.length) == prefix
+    // blob 是 SSH 公钥的二进制 wire 格式：uint32 长度 + 算法名，喵
+    return blob.size > 4 && blob.size >= prefix.length + 4 &&
+      String(blob, 4, prefix.length) == prefix
   }
 
   private fun sha256Fingerprint(blobBase64: String): String {
     if (blobBase64.isBlank()) return ""
-    val blob = runCatching { Base64.getDecoder().decode(blobBase64) }.getOrNull() ?: return ""
+    val blob = runCatching { Base64.decode(blobBase64, Base64.DEFAULT) }.getOrNull() ?: return ""
     val md = MessageDigest.getInstance("SHA-256").digest(blob)
-    return "SHA256:" + Base64.getEncoder().withoutPadding().encodeToString(md)
+    return "SHA256:" + Base64.encodeToString(md, Base64.NO_WRAP or Base64.NO_PADDING)
   }
 
   private fun save(c: Context, info: SshKeyInfo) {

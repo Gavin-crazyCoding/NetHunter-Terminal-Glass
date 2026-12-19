@@ -24,7 +24,7 @@ import java.net.NetworkInterface
 import java.net.Socket
 import java.net.URI
 import java.net.URL
-import java.util.Base64
+import android.util.Base64
 import java.util.Locale
 
 /**
@@ -56,8 +56,8 @@ object MyCamEngine {
 
     data class Credentials(val user: String, val password: String) {
         val basicHeader: String
-            get() = "Basic " + Base64.getEncoder()
-                .encodeToString("$user:$password".toByteArray(Charsets.UTF_8))
+            get() = "Basic " + Base64.encodeToString(
+                "$user:$password".toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
         val label: String
             get() = "$user / ${if (password.isEmpty()) "(пустой пароль)" else password}"
     }
