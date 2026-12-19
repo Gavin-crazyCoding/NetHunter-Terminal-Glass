@@ -154,12 +154,28 @@ object NhScripts {
    * 而不是看输出里有没有 "success" 字样 —— 之前我用文本匹配，
    * 脚本明明失败了还会误判成功喵。
    */
+  /** 正在跑的 su 子进程（AI 点「停止」时要能把它干掉）喵 */
+  @Volatile private var activeProc: Process? = null
+
+  /** 杀掉正在跑的子进程喵（只针对当前阻塞的 su 调用）喵 */
+  fun cancelActive() {
+    val p = activeProc
+    activeProc = null
+    runCatching { p?.destroyForcibly() }
+  }
+
   private fun suWithCode(cmd: String): Pair<Int, List<String>> = runCatching {
     val p = ProcessBuilder("su", "-c", cmd).redirectErrorStream(true).start()
-    val lines = ArrayList<String>()
-    BufferedReader(InputStreamReader(p.inputStream, Charsets.UTF_8)).forEachLine { lines.add(it) }
-    val code = p.waitFor()
-    code to lines
+    activeProc = p
+    try {
+      val lines = ArrayList<String>()
+      BufferedReader(InputStreamReader(p.inputStream, Charsets.UTF_8)).forEachLine { lines.add(it) }
+      val code = p.waitFor()
+      code to lines
+    } finally {
+      if (activeProc === p) activeProc = null
+      runCatching { p.destroy() }
+    }
   }.getOrDefault(-1 to emptyList())
 
   /** 公开版：执行 su 命令，返回 (退出码, 合并输出)喵 */

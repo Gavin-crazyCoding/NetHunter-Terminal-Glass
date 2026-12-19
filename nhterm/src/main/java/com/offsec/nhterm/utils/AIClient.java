@@ -25,7 +25,7 @@ import java.util.concurrent.Executors;
  */
 public class AIClient {
     private static final String TAG = "AIClient";
-    private static final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private static final ExecutorService executor = Executors.newCachedThreadPool();
     private static final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     // ==================== 老接口（保持兼容）喵 ====================
@@ -77,6 +77,8 @@ public class AIClient {
         public JSONArray toolCalls;
         /** 原始 assistant message，必须原样回传给下一轮喵 */
         public JSONObject assistantMessage;
+        /** 内容是否已经在流式过程中通过 onDelta 吐过了（避免 UI 重复追加）喵 */
+        public boolean streamed = false;
         /** 服务端给的全部工具调用，后面要逐个执行喵 */
         public boolean hasToolCalls() {
             return toolCalls != null && toolCalls.length() > 0;
@@ -156,6 +158,271 @@ public class AIClient {
     public interface ChatCallback {
         void onSuccess(ChatResult result);
         void onError(String error);
+    }
+
+    // ==================== 流式工具调用喵 ====================
+
+    /** 可取消的请求句柄喵 */
+    public static class ChatHandle {
+        private volatile boolean cancelled;
+        private volatile HttpURLConnection conn;
+
+        void attach(HttpURLConnection c) { conn = c; }
+        boolean isCancelled() { return cancelled; }
+
+        public void cancel() {
+            cancelled = true;
+            HttpURLConnection c = conn;
+            if (c != null) {
+                try { c.disconnect(); } catch (Throwable ignore) { }
+            }
+        }
+    }
+
+    /** 流式工具调用回调喵 */
+    public interface ChatStreamCallback {
+        /** 文本增量喵 */
+        void onDelta(String chunk);
+        /** 思考过程增量（reasoning_content）喵 */
+        default void onReasoning(String chunk) { }
+        /** 一轮结束（含完整 content 与 tool_calls）喵 */
+        void onSuccess(ChatResult result);
+        /** 出错喵 */
+        void onError(String error);
+        /** 被取消喵 */
+        default void onCancelled() { onError("已取消"); }
+    }
+
+    private static class ToolCallAcc {
+        String id = "";
+        final StringBuilder name = new StringBuilder();
+        final StringBuilder args = new StringBuilder();
+    }
+
+    /**
+     * 流式的一轮工具对话喵。
+     *
+     * 与 chat() 的区别喵：
+     *   - 文本内容边生成边回调 onDelta，UI 可以逐字显示喵
+     *   - tool_calls 的增量按 index 累积，流结束后拼成完整 JSON 喵
+     *   - 返回 ChatHandle 供取消喵
+     */
+    public static ChatHandle chatStream(String apiKey, String baseUrl, String modelName,
+                                        JSONArray messages, JSONArray toolsJson,
+                                        ChatStreamCallback callback) {
+        ChatHandle handle = new ChatHandle();
+        executor.execute(() -> {
+            try {
+                JSONObject payload = new JSONObject();
+                payload.put("model", model(modelName));
+                payload.put("stream", true);
+                payload.put("messages", messages);
+                if (toolsJson != null && toolsJson.length() > 0) {
+                    payload.put("tools", toolsJson);
+                    payload.put("tool_choice", "auto");
+                }
+                runStreamedChat(apiKey, baseUrl, payload, handle, callback);
+            } catch (Throwable t) {
+                if (handle.isCancelled()) {
+                    mainHandler.post(callback::onCancelled);
+                    return;
+                }
+                final String msg = t.getMessage() == null ? t.toString() : t.getMessage();
+                mainHandler.post(() -> callback.onError(msg));
+            }
+        });
+        return handle;
+    }
+
+    private static void runStreamedChat(String apiKey, String baseUrl, JSONObject payload,
+                                        ChatHandle handle, ChatStreamCallback cb) {
+        HttpURLConnection conn = null;
+        StringBuilder content = new StringBuilder();
+        java.util.Map<Integer, ToolCallAcc> calls = new java.util.TreeMap<>();
+        try {
+            conn = open(apiKey, baseUrl);
+            // 关键喵：SSE 长连接必须显式关掉 keep-alive 复用。
+            // Android 的 HttpURLConnection 会从连接池拿一条已被服务端关掉的旧连接，
+            // 结果就是读流时抛 `unexpected end of stream` 喵。
+            conn.setRequestProperty("Accept", "text/event-stream");
+            conn.setRequestProperty("Cache-Control", "no-cache");
+            conn.setRequestProperty("Connection", "close");
+            handle.attach(conn);
+            try (OutputStream os = conn.getOutputStream()) {
+                os.write(payload.toString().getBytes(StandardCharsets.UTF_8));
+            }
+            int code = conn.getResponseCode();
+            if (code < 200 || code >= 300) {
+                java.io.InputStream es = conn.getErrorStream();
+                StringBuilder eb = new StringBuilder();
+                if (es != null) {
+                    try (BufferedReader br = new BufferedReader(new InputStreamReader(es, StandardCharsets.UTF_8))) {
+                        String l;
+                        while ((l = br.readLine()) != null) eb.append(l);
+                    }
+                }
+                final String err = "HTTP " + code + ": " + clip(eb.toString(), 300);
+                mainHandler.post(() -> cb.onError(err));
+                return;
+            }
+
+            // 有的兼容层忽略 stream=true，直接回整包 JSON 喵
+            String ctype = conn.getContentType();
+            if (ctype != null && ctype.toLowerCase().contains("application/json")) {
+                StringBuilder sb = new StringBuilder();
+                try (BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
+                    String l;
+                    while ((l = br.readLine()) != null) sb.append(l);
+                }
+                ChatResult r = parseMessage(new JSONObject(sb.toString()));
+                final ChatResult fr = r;
+                mainHandler.post(() -> cb.onSuccess(fr));
+                return;
+            }
+
+            try (BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = br.readLine()) != null) {
+                    if (handle.isCancelled()) {
+                        mainHandler.post(cb::onCancelled);
+                        return;
+                    }
+                    if (!line.startsWith("data:")) continue;
+                    String data = line.substring(5).trim();
+                    if (data.isEmpty() || "[DONE]".equals(data)) continue;
+                    JSONObject obj;
+                    try { obj = new JSONObject(data); } catch (Exception ignore) { continue; }
+                    if (obj.has("error")) {
+                        JSONObject e = obj.optJSONObject("error");
+                        final String msg = e != null ? e.optString("message", e.toString()) : obj.optString("error");
+                        mainHandler.post(() -> cb.onError(msg));
+                        return;
+                    }
+                    JSONArray choices = obj.optJSONArray("choices");
+                    if (choices == null || choices.length() == 0) continue;
+                    JSONObject delta = choices.getJSONObject(0).optJSONObject("delta");
+                    if (delta == null) continue;
+
+                    String piece = delta.isNull("content") ? "" : delta.optString("content", "");
+                    if (!piece.isEmpty()) {
+                        content.append(piece);
+                        final String p = piece;
+                        mainHandler.post(() -> cb.onDelta(p));
+                    }
+                    String think = delta.isNull("reasoning_content") ? "" : delta.optString("reasoning_content", "");
+                    if (!think.isEmpty()) {
+                        final String th = think;
+                        mainHandler.post(() -> cb.onReasoning(th));
+                    }
+                    JSONArray tcs = delta.optJSONArray("tool_calls");
+                    if (tcs != null) {
+                        for (int i = 0; i < tcs.length(); i++) {
+                            JSONObject t = tcs.optJSONObject(i);
+                            if (t == null) continue;
+                            int index = t.optInt("index", i);
+                            ToolCallAcc acc = calls.get(index);
+                            if (acc == null) { acc = new ToolCallAcc(); calls.put(index, acc); }
+                            String id = t.isNull("id") ? "" : t.optString("id", "");
+                            if (!id.isEmpty()) acc.id = id;
+                            JSONObject fn = t.optJSONObject("function");
+                            if (fn != null) {
+                                String nm = fn.isNull("name") ? "" : fn.optString("name", "");
+                                if (!nm.isEmpty()) {
+                                    if (acc.name.length() == 0) acc.name.append(nm);
+                                    else if (!acc.name.toString().endsWith(nm)) acc.name.append(nm);
+                                }
+                                String arg = fn.isNull("arguments") ? "" : fn.optString("arguments", "");
+                                if (!arg.isEmpty()) acc.args.append(arg);
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (handle.isCancelled()) {
+                mainHandler.post(cb::onCancelled);
+                return;
+            }
+
+            ChatResult r = new ChatResult();
+            r.content = content.toString();
+            r.streamed = true;
+            JSONObject msg = buildAssistantMessage(r.content, calls);
+            r.toolCalls = msg.optJSONArray("tool_calls");
+            r.assistantMessage = msg;
+            final ChatResult fr = r;
+            mainHandler.post(() -> cb.onSuccess(fr));
+        } catch (Throwable t) {
+            if (handle.isCancelled()) {
+                mainHandler.post(cb::onCancelled);
+                return;
+            }
+            // 容错喵：流中途断掉但已经收到内容/工具调用 → 当作部分结果交回去，
+            // 不把已经显示给用户的回答再打成一条报错喵。
+            if (content.length() > 0 || !calls.isEmpty()) {
+                try {
+                    ChatResult r = new ChatResult();
+                    r.content = content.toString();
+                    r.streamed = true;
+                    JSONObject msg = buildAssistantMessage(r.content, calls);
+                    r.toolCalls = msg.optJSONArray("tool_calls");
+                    r.assistantMessage = msg;
+                    final ChatResult fr = r;
+                    mainHandler.post(() -> cb.onSuccess(fr));
+                    return;
+                } catch (Throwable ignore) { }
+            }
+            final String msg = t.getMessage() == null ? t.toString() : t.getMessage();
+            mainHandler.post(() -> cb.onError(msg));
+        } finally {
+            handle.attach(null);
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    /** 把累积的内容和工具调用拼成 assistant message 喵 */
+    private static JSONObject buildAssistantMessage(String content,
+            java.util.Map<Integer, ToolCallAcc> calls) throws Exception {
+        JSONObject msg = new JSONObject();
+        msg.put("role", "assistant");
+        msg.put("content", content);
+        if (calls != null && !calls.isEmpty()) {
+            JSONArray arr = new JSONArray();
+            int n = 0;
+            for (java.util.Map.Entry<Integer, ToolCallAcc> e : calls.entrySet()) {
+                ToolCallAcc a = e.getValue();
+                String id = a.id.isEmpty() ? ("call_" + n) : a.id;
+                String args = a.args.toString();
+                if (args.trim().isEmpty()) args = "{}";
+                arr.put(new JSONObject()
+                    .put("id", id)
+                    .put("type", "function")
+                    .put("function", new JSONObject()
+                        .put("name", a.name.toString())
+                        .put("arguments", args)));
+                n++;
+            }
+            msg.put("tool_calls", arr);
+        }
+        return msg;
+    }
+
+    /** 从完整的 chat/completions 响应里取 assistant message 喵 */
+    private static ChatResult parseMessage(JSONObject resp) throws Exception {
+        if (resp.has("error")) {
+            JSONObject e = resp.optJSONObject("error");
+            String msg = e != null ? e.optString("message", e.toString()) : resp.optString("error");
+            throw new Exception(msg);
+        }
+        JSONArray choices = resp.optJSONArray("choices");
+        if (choices == null || choices.length() == 0) throw new Exception("服务端没有返回 choices");
+        JSONObject msg = choices.getJSONObject(0).optJSONObject("message");
+        if (msg == null) throw new Exception("服务端没有返回 message");
+        ChatResult r = new ChatResult();
+        r.content = msg.optString("content", "");
+        r.toolCalls = msg.optJSONArray("tool_calls");
+        r.assistantMessage = msg;
+        return r;
     }
 
     // ==================== 内部实现喵 ====================
@@ -239,7 +506,7 @@ public class AIClient {
                         if (choices == null || choices.length() == 0) continue;
                         JSONObject delta = choices.getJSONObject(0).optJSONObject("delta");
                         if (delta == null) continue;
-                        String piece = delta.optString("content", "");
+                        String piece = delta.isNull("content") ? "" : delta.optString("content", "");
                         if (!piece.isEmpty()) {
                             full.append(piece);
                             cb.onDelta(piece);

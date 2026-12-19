@@ -1,9 +1,13 @@
 package com.offsec.nhterm.ai
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import com.offsec.nhterm.utils.AIClient
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 
 /**
  * AI Agent 引擎喵。
@@ -30,6 +34,10 @@ class AiAgent(
   interface Listener {
     /** 模型输出的文本增量（或整段）喵 */
     fun onText(text: String)
+    /** 思考过程增量（reasoning_content）喵 */
+    fun onReasoning(text: String) {}
+    /** 一轮开始（round 从 1 开始）喵 */
+    fun onRound(round: Int) {}
     /** 开始调某个工具喵 */
     fun onToolStart(name: String, argsJson: String)
     /** 工具调完了喵 */
@@ -40,6 +48,54 @@ class AiAgent(
     fun onError(message: String)
     /** 需要用户确认（危险操作）喵 */
     fun onNeedConfirm(question: String, onYes: () -> Unit, onNo: () -> Unit)
+  }
+
+  /** 当前正在跑的一轮句柄，供取消喵 */
+  @Volatile private var activeHandle: AIClient.ChatHandle? = null
+
+  /**
+   * 后台工作线程喵。
+   * 为什么需要喵：工具（shell_exec / chroot_* / 网络扫描）都是**阻塞**的，
+   * 之前它们在主线程上同步执行，主线程卡在 su 子进程的 readLine 上，
+   * 超过 8 秒直接 ANR 被系统杀掉 —— 这就是主人说的「按停止把终端搞崩溃」喵。
+   */
+  private val worker: ExecutorService = Executors.newSingleThreadExecutor()
+
+  /** 主线程 Handler —— 所有 UI 回调都切回主线程喵 */
+  private val main = Handler(Looper.getMainLooper())
+
+  /** 是否已经请求取消喵 */
+  @Volatile private var cancelled = false
+
+  /** 取消当前请求喵（停止生成，保留已输出的内容）喵 */
+  fun cancel() {
+    cancelled = true
+    activeHandle?.cancel()
+    activeHandle = null
+    // 关键喵：工具在后台线程里跑 `su -c ...`，只断网络停不下来；
+    // 必须把那个子进程也干掉，否则「停止」要等到工具自己跑完喵。
+    runCatching { com.offsec.nhterm.tools.NhScripts.cancelActive() }
+  }
+
+  /** 切回主线程执行喵 */
+  private fun ui(block: () -> Unit) {
+    main.post(block)
+  }
+
+  /**
+   * 把 Listener 包一层喵：无论从哪个线程调用，都回到主线程再动 UI喵。
+   */
+  private fun mainListener(l: Listener): Listener = object : Listener {
+    override fun onText(text: String) = ui { l.onText(text) }
+    override fun onReasoning(text: String) = ui { l.onReasoning(text) }
+    override fun onRound(round: Int) = ui { l.onRound(round) }
+    override fun onToolStart(name: String, argsJson: String) = ui { l.onToolStart(name, argsJson) }
+    override fun onToolEnd(name: String, ok: Boolean, resultPreview: String) =
+      ui { l.onToolEnd(name, ok, resultPreview) }
+    override fun onDone(fullText: String) = ui { l.onDone(fullText) }
+    override fun onError(message: String) = ui { l.onError(message) }
+    override fun onNeedConfirm(question: String, onYes: () -> Unit, onNo: () -> Unit) =
+      ui { l.onNeedConfirm(question, { ui { onYes() } }, { ui { onNo() } }) }
   }
 
   /** 对话历史（可替换 —— 切会话时整体换掉）喵 */
@@ -152,6 +208,7 @@ class AiAgent(
     }
     onHistoryChanged?.invoke(history)
 
+    cancelled = false
     runRound(1, listener)
   }
 
@@ -160,140 +217,175 @@ class AiAgent(
    */
   private fun runRound(round: Int, listener: Listener) {
     if (round > maxRounds) {
-      listener.onError("工具调用超过 $maxRounds 轮，已停止（可能是任务太复杂或模型绕圈）")
+      mainListener(listener).onError("工具调用超过 $maxRounds 轮，已停止（可能是任务太复杂或模型绕圈）")
       return
     }
 
     val tools = AgentToolRegistry.toOpenAiTools()
+    val L = mainListener(listener)
+    L.onRound(round)
 
-    AIClient.chat(
+    activeHandle = AIClient.chatStream(
       AiConfig.apiKey(context),
       AiConfig.baseUrl(context),
       AiConfig.model(context),
       history,
       tools,
-      object : AIClient.ChatCallback {
+      object : AIClient.ChatStreamCallback {
+        // 注意喵：这两个回调已经在主线程（AIClient 用 mainHandler.post），直接转给 UI 喵
+        override fun onDelta(chunk: String) {
+          listener.onText(chunk)
+        }
+
+        override fun onReasoning(chunk: String) {
+          listener.onReasoning(chunk)
+        }
+
+        override fun onCancelled() {
+          activeHandle = null
+          listener.onDone("")
+        }
+
         override fun onSuccess(result: AIClient.ChatResult) {
-          // 把 assistant 消息原样记进历史（工具调用必须带 tool_calls 字段）喵。
-          // 注意：**只记这一条**，不要再额外 put 一份最终回复 ——
-          // 否则回放时同一句回答会显示两遍喵。
-          // 另外 content 为 null 时 optString 会返回 ""，绝不能存成 "null" 字符串喵。
-          val stored = JSONObject()
-          val keys = result.assistantMessage.keys()
-          while (keys.hasNext()) {
-            val k = keys.next()
-            val v = result.assistantMessage.opt(k)
-            // 显式把 JSONObject.NULL 转成空字符串喵
-            stored.put(k, if (v == JSONObject.NULL) "" else v)
-          }
-          runCatching { history.put(stored) }
-
-          if (!result.hasToolCalls()) {
-            // 没有标准 tool_calls 喵。
-            // 但有些网关（含 pro.cowmc.net 的某些上游）不支持标准 tools 协议，
-            // 模型会把调用**当成文本**写出来，比如：
-            //   {"name":"shell_exec","arguments":{"command":"ls"}}
-            // 这里做一层兜底解析：能解析出来就真执行，绝不让它当成普通回答喵。
-            val text = result.content
-            val pseudo = parsePseudoToolCalls(text)
-            if (pseudo.isNotEmpty()) {
-              // 去掉文本里的 JSON 片段，只把说明部分显示给用户喵
-              val human = stripPseudoToolCalls(text)
-              if (human.isNotBlank()) listener.onText(human)
-
-              var idx = 9000
-              for (pc in pseudo) {
-                val callId = "pseudo_${idx++}"
-                listener.onToolStart(pc.first, pc.second)
-                val r = executor.execute(pc.first, pc.second)
-                pushToolResult(callId, r, pc.first, listener)
-              }
-              // 假装模型发出了 tool_calls，塞进历史保持上下文一致喵
-              runCatching {
-                val fakeCalls = org.json.JSONArray()
-                var k = 9000
-                for (pc in pseudo) {
-                  fakeCalls.put(
-                    org.json.JSONObject()
-                      .put("id", "pseudo_${k++}")
-                      .put("type", "function")
-                      .put("function", org.json.JSONObject()
-                        .put("name", pc.first)
-                        .put("arguments", pc.second))
-                  )
-                }
-                history.put(
-                  org.json.JSONObject()
-                    .put("role", "assistant")
-                    .put("content", human)
-                    .put("tool_calls", fakeCalls)
-                )
-              }
-              onHistoryChanged?.invoke(history)
-              runRound(round + 1, listener)
-              return
-            }
-
-            // 确实没有工具调用，正常结束喵
-            onHistoryChanged?.invoke(history)
-            if (text.isNotBlank()) listener.onText(text)
-            listener.onDone(text)
+          activeHandle = null
+          if (cancelled) {
+            listener.onDone("")
             return
           }
-
-          // 模型说话的部分先吐给用户喵
-          if (result.content.isNotBlank()) listener.onText(result.content)
-
-          // 逐个执行工具喵
-          val calls = result.toolCalls
-          for (i in 0 until calls.length()) {
-            val call = calls.optJSONObject(i) ?: continue
-            val id = call.optString("id", "call_$i")
-            val fn = call.optJSONObject("function") ?: continue
-            val name = fn.optString("name")
-            val args = fn.optString("arguments", "{}")
-
-            listener.onToolStart(name, args)
-
-            // 危险操作要确认喵
-            val danger = detectDanger(name, args)
-            if (danger != null && AiConfig.confirmDangerous(context)) {
-              listener.onNeedConfirm(
-                danger,
-                {
-                  // 用户同意，执行喵
-                  val result = executor.execute(name, args)
-                  pushToolResult(id, result, name, listener)
-                  runRound(round + 1, listener)
-                },
-                {
-                  // 用户拒绝喵
-                  pushToolResult(
-                    id,
-                    "{\"error\":\"用户拒绝了这个操作\"}",
-                    name,
-                    listener
-                  )
-                  runRound(round + 1, listener)
-                }
-              )
-              // 注意喵：这里要 return，等用户点了再继续
-              return
+          // 关键喵：onSuccess 在主线程，但下面要**真的执行工具**（阻塞的 su / 网络）
+          // 必须整段丢到后台线程，否则主线程卡死 → ANR → 整个终端被杀喵。
+          worker.execute {
+            try {
+              handleRoundSuccess(round, result, listener, L)
+            } catch (t: Throwable) {
+              L.onError(friendlyError(t.message ?: t.toString()))
             }
-
-            val result = executor.execute(name, args)
-            pushToolResult(id, result, name, listener)
           }
-
-          // 工具都执行完了，继续下一轮让模型消化结果喵
-          runRound(round + 1, listener)
         }
 
         override fun onError(error: String) {
+          activeHandle = null
           listener.onError(friendlyError(error))
         }
       }
     )
+  }
+
+  /** 一轮成功返回后的处理（在后台线程执行）喵 */
+  private fun handleRoundSuccess(round: Int, result: AIClient.ChatResult,
+                                 listener: Listener, L: Listener) {
+    if (cancelled) {
+      L.onDone("")
+      return
+    }
+    // 把 assistant 消息原样记进历史（工具调用必须带 tool_calls 字段）喵。
+    // 另外 content 为 null 时 optString 会返回 ""，绝不能存成 "null" 字符串喵。
+    val stored = JSONObject()
+    val keys = result.assistantMessage.keys()
+    while (keys.hasNext()) {
+      val k = keys.next()
+      val v = result.assistantMessage.opt(k)
+      stored.put(k, if (v == JSONObject.NULL) "" else v)
+    }
+    runCatching { history.put(stored) }
+
+    if (!result.hasToolCalls()) {
+      // 没有标准 tool_calls 喵，但有网关会把调用当成文本写出来 —— 做兜底解析喵
+      val text = result.content
+      val pseudo = parsePseudoToolCalls(text)
+      if (pseudo.isNotEmpty()) {
+        val human = stripPseudoToolCalls(text)
+        if (!result.streamed && human.isNotBlank()) L.onText(human)
+
+        var idx = 9000
+        for (pc in pseudo) {
+          if (cancelled) { L.onDone(""); return }
+          val callId = "pseudo_${idx++}"
+          L.onToolStart(pc.first, pc.second)
+          val r = executor.execute(pc.first, pc.second)
+          pushToolResult(callId, r, pc.first, L)
+        }
+        runCatching {
+          val fakeCalls = org.json.JSONArray()
+          var k = 9000
+          for (pc in pseudo) {
+            fakeCalls.put(
+              org.json.JSONObject()
+                .put("id", "pseudo_${k++}")
+                .put("type", "function")
+                .put("function", org.json.JSONObject()
+                  .put("name", pc.first)
+                  .put("arguments", pc.second))
+            )
+          }
+          history.put(
+            org.json.JSONObject()
+              .put("role", "assistant")
+              .put("content", human)
+              .put("tool_calls", fakeCalls)
+          )
+        }
+        onHistoryChanged?.invoke(history)
+        if (cancelled) { L.onDone(""); return }
+        runRound(round + 1, listener)
+        return
+      }
+
+      // 确实没有工具调用，正常结束喵
+      onHistoryChanged?.invoke(history)
+      if (!result.streamed && text.isNotBlank()) L.onText(text)
+      L.onDone(text)
+      return
+    }
+
+    // 模型说话的部分先吐给用户喵（流式已经吐过就不重复）喵
+    if (!result.streamed && result.content.isNotBlank()) L.onText(result.content)
+
+    // 逐个执行工具喵（后台线程）
+    val calls = result.toolCalls
+    for (i in 0 until calls.length()) {
+      if (cancelled) { L.onDone(""); return }
+      val call = calls.optJSONObject(i) ?: continue
+      val id = call.optString("id", "call_$i")
+      val fn = call.optJSONObject("function") ?: continue
+      val name = fn.optString("name")
+      val args = fn.optString("arguments", "{}")
+
+      L.onToolStart(name, args)
+
+      // 危险操作要确认喵
+      val danger = detectDanger(name, args)
+      if (danger != null && AiConfig.confirmDangerous(context)) {
+        L.onNeedConfirm(
+          danger,
+          {
+            // 用户同意（已切回主线程）—— 执行放后台喵
+            worker.execute {
+              if (cancelled) { L.onDone(""); return@execute }
+              val result = executor.execute(name, args)
+              pushToolResult(id, result, name, L)
+              runRound(round + 1, listener)
+            }
+          },
+          {
+            // 用户拒绝喵
+            worker.execute {
+              pushToolResult(id, "{\"error\":\"用户拒绝了这个操作\"}", name, L)
+              runRound(round + 1, listener)
+            }
+          }
+        )
+        // 等用户点了再继续喵
+        return
+      }
+
+      val result = executor.execute(name, args)
+      pushToolResult(id, result, name, L)
+    }
+
+    if (cancelled) { L.onDone(""); return }
+    // 工具都执行完了，继续下一轮让模型消化结果喵
+    runRound(round + 1, listener)
   }
 
   /** 一个从文本里扫出来的伪调用（含位置，用于精确剥离）喵 */

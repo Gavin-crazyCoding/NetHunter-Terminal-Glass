@@ -16,8 +16,8 @@ buildscript {
   ext {
     //noinspection HighAppVersionCode
     //version=YYYYMMVVRR (Either "VV" for stable version OR "RR" for pre-release candidate (e.g. 0001 for rc1))
-    versionCode=2026121901   // 2026-12(Dec).19, rev 01
-    versionName="2026.7.10"
+    versionCode=2026121902   // 2026-12(Dec).19, rev 01
+    versionName="2026.7.11"
   }
 
   ext.deps = [

@@ -17,6 +17,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import com.offsec.nhterm.tools.JellyTouch
+import org.json.JSONArray
 
 /**
  * 全局 AI 助手面板喵。
@@ -66,6 +67,27 @@ class AiAssistantOverlay(private val context: Context) {
 
   /** 生成中已累积的文本喵 */
   private var busyText: StringBuilder? = null
+
+  /** 生成中已累积的思考过程喵（可选显示）喵 */
+  private var busyReasoning: StringBuilder? = null
+
+  /** 草稿喵：输入框里没发出去的文字，收起/重开面板不能丢喵 */
+  private var draft: String = ""
+
+  /** 是否在输入框里回填草稿（避免程序 setText 触发的 watcher 把草稿清空）喵 */
+  private var restoringDraft = false
+
+  /** 本轮正在执行的工具链记录（面板重开时能补画出来）喵 */
+  private val liveTools = ArrayList<String>()
+
+  /** 是否已请求取消喵 */
+  private var cancelRequested = false
+
+  /** 当前这一轮的步骤卡（工具执行过程可视化）喵 */
+  private var stepsCard: AiStepsCard? = null
+
+  /** 发送按钮引用（busy 时变成「停止」）喵 */
+  private lateinit var sendButton: TextView
 
   /** 默认占位标题 —— 和它相同才说明还没起过名字喵 */
   private val DEFAULT_TITLE = "新对话"
@@ -279,8 +301,20 @@ class AiAssistantOverlay(private val context: Context) {
       setPadding(dp(AiDesign.SPACE_MD), dp(AiDesign.SPACE_SM), dp(AiDesign.SPACE_MD), dp(AiDesign.SPACE_SM))
       layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
     }
+    // 草稿实时落盘喵：输入就存，哪怕面板被杀掉也能恢复喵
+    input.addTextChangedListener(object : android.text.TextWatcher {
+      override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+      override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+        if (!restoringDraft) {
+          draft = s?.toString().orEmpty()
+          saveDraft()
+        }
+      }
+      override fun afterTextChanged(s: android.text.Editable?) {}
+    })
     inputRow.addView(input)
-    inputRow.addView(iconButton("发送") { sendCurrent() })
+    sendButton = iconButton("发送") { sendCurrent() }
+    inputRow.addView(sendButton)
     root.addView(inputRow)
 
     val lp = android.view.WindowManager.LayoutParams(
@@ -344,19 +378,63 @@ class AiAssistantOverlay(private val context: Context) {
     panelView = root
     isOpen = true
 
-    // 默认恢复上一次的会话喵（除非明确新建了）喵
-    restoreLastSession()
-
-    // 会话回放会重建 chatBox —— 如果请求还在跑，把那条气泡补到末尾喵
-    if (busy) {
-      val pending = busyText?.toString().orEmpty()
-      busyBubble = appendBubble(
-        if (pending.isBlank()) context.getString(com.offsec.nhterm.R.string.ai_thinking)
-        else pending,
-        fromUser = false,
-      )
-      resumeBusyIfNeeded()
+    // 把上次没发出去的草稿回填回来喵
+    loadDraft()
+    if (draft.isNotEmpty()) {
+      restoringDraft = true
+      input.setText(draft)
+      input.setSelection(input.text?.length ?: 0)
+      restoringDraft = false
     }
+
+    if (busy) {
+      // 关键喵：请求还在跑的时候，**绝不能**走 loadSession ——
+      // 它会 stopBusy() + generation++，把正在流式的回调全掐断，
+      // 表现就是「收起再打开就什么都没了」喵。
+      // 这里只重建界面：历史 + 步骤卡 + 流式气泡，绝不打断请求喵。
+      reopenWhileBusy()
+    } else {
+      // 默认恢复上一次的会话喵（除非明确新建了）喵
+      restoreLastSession()
+    }
+  }
+
+  /** 请求进行中重开面板：只还原界面，不打断正在进行的一轮喵 */
+  private fun reopenWhileBusy() {
+    ensureAgent()
+    currentTitle = AiSessionStore.list(context)
+      .firstOrNull { it["id"] == currentSessionId }?.get("title")?.toString() ?: currentTitle
+    val history = AiSessionStore.load(context, currentSessionId)
+    chatBox.removeAllViews()
+    statusLine.text = ""
+    stepsCard = null
+    renderHistory(history)
+    rebuildLiveView()
+  }
+
+  /**
+   * 面板重开时重建「进行中的这一轮」喵：
+   *   步骤链（每轮 + 每个工具）+ 思考/流式正文气泡喵
+   */
+  private fun rebuildLiveView() {
+    // 1) 步骤链喵
+    if (liveTools.isNotEmpty()) {
+      stepsCard = AiStepsCard.build(context, liveTools)
+      chatBox.addView(stepsCard!!.root)
+    }
+    // 2) 正文气泡喵：用 busyText / busyReasoning 重建喵
+    val text = busyText?.toString().orEmpty()
+    val reason = busyReasoning?.toString().orEmpty()
+    val bubble = when {
+      text.isEmpty() ->
+        appendBubble(context.getString(com.offsec.nhterm.R.string.ai_thinking), fromUser = false)
+      text.contains("```") -> appendBubble(text, fromUser = false)
+      else -> appendBubble(text, fromUser = false)
+    }
+    busyBubble = bubble
+    refreshSendButton()
+    resumeBusyIfNeeded()
+    scrollToBottom()
   }
 
   /**
@@ -379,10 +457,14 @@ class AiAssistantOverlay(private val context: Context) {
   }
 
   fun closePanel() {
+    // 收起前先存草稿喵：输入框里没发出去的文字，重开必须还在喵
+    saveDraft()
+
     // 停掉动画再销毁 View，避免 ticker 往已移除的 statusLine 写喵。
     // 注意：**不清 busy** —— 请求还在跑，重开面板要能继续显示状态喵。
     busyTicker?.let { runCatching { busyHandler?.removeCallbacks(it) } }
     busyTicker = null
+    // 失败也留着草稿喵
     val host = panelHost
     if (host != null) {
       // 内嵌模式：从 Activity 里摘掉喵
@@ -415,6 +497,12 @@ class AiAssistantOverlay(private val context: Context) {
 
   /** 载入一个会话喵 */
   private fun loadSession(id: String) {
+    // 切会话前先真正取消在跑的请求喵（不然它还在耗流量、还会写旧会话）喵
+    if (busy) {
+      agent?.cancel()
+      cancelRequested = false
+      liveTools.clear()
+    }
     generation++
     stopBusy()
     currentSessionId = id
@@ -432,38 +520,48 @@ class AiAssistantOverlay(private val context: Context) {
 
     chatBox.removeAllViews()
     statusLine.text = ""
+    stepsCard = null
+    renderHistory(history)
+  }
 
+  /** 把一段历史画进对话区喵（loadSession 与重开面板共用）喵 */
+  private fun renderHistory(history: JSONArray) {
     if (history.length() == 0) {
       showWelcomeIfNeeded()
-    } else {
-      // 回放对话历史喵。
-      // 关键：跳过「坏消息」—— 旧版本可能存过 content 为 "null" 字符串的条目，
-      // 或同一轮 assistant 被存了两遍喵。这里做一次清洗喵。
-      val seenAssistantText = HashSet<String>()
-      for (i in 0 until history.length()) {
-        val m = history.optJSONObject(i) ?: continue
-        when (m.optString("role")) {
-          "user" -> {
-            val t = m.optString("content", "")
-            if (t.isNotBlank() && t != "null") appendBubble(t, fromUser = true)
-          }
-          "assistant" -> {
-            // 只显示真正的回答：跳过带 tool_calls 的中间轮（那是给模型的指令，不是给用户的话）喵
-            val hasTools = m.has("tool_calls") && m.optJSONArray("tool_calls")?.length()?.let { it > 0 } == true
-            val t = m.optString("content", "")
-            if (!hasTools && t.isNotBlank() && t != "null" && seenAssistantText.add(t)) {
-              appendBubble(t, fromUser = false)
-            }
-          }
-          // system / tool 消息不显示喵
-        }
-      }
-      scrollToBottom()
+      return
     }
+    // 回放对话历史喵。
+    // 关键：跳过「坏消息」—— 旧版本可能存过 content 为 "null" 字符串的条目，
+    // 或同一轮 assistant 被存了两遍喵。这里做一次清洗喵。
+    val seenAssistantText = HashSet<String>()
+    for (i in 0 until history.length()) {
+      val m = history.optJSONObject(i) ?: continue
+      when (m.optString("role")) {
+        "user" -> {
+          val t = m.optString("content", "")
+          if (t.isNotBlank() && t != "null") appendBubble(t, fromUser = true)
+        }
+        "assistant" -> {
+          // 只显示真正的回答：跳过带 tool_calls 的中间轮（那是给模型的指令，不是给用户的话）喵
+          val hasTools = m.has("tool_calls") && m.optJSONArray("tool_calls")?.length()?.let { it > 0 } == true
+          val t = m.optString("content", "")
+          if (!hasTools && t.isNotBlank() && t != "null" && seenAssistantText.add(t)) {
+            appendBubble(t, fromUser = false)
+          }
+        }
+        // system / tool 消息不显示喵
+      }
+    }
+    scrollToBottom()
   }
 
   /** 新建会话喵 */
   private fun newChat(silent: Boolean = false) {
+    if (busy) {
+      agent?.cancel()
+      cancelRequested = false
+      liveTools.clear()
+    }
     generation++
     currentSessionId = AiSessionStore.create(context)
     currentTitle = "新对话"
@@ -471,6 +569,7 @@ class AiAssistantOverlay(private val context: Context) {
     agent?.reset()
     chatBox.removeAllViews()
     statusLine.text = ""
+    stepsCard = null
     showWelcomeIfNeeded()
     if (!silent) {
       android.widget.Toast.makeText(context, "已新建对话", android.widget.Toast.LENGTH_SHORT).show()
@@ -572,17 +671,17 @@ class AiAssistantOverlay(private val context: Context) {
   }
 
   private fun sendCurrent() {
-    // 正在生成时不允许再发，避免并发请求把上下文搞乱喵
+    // 正在生成时：输入框里的文字就是「取消」的意图喵（商务场景要能打断）喵
     if (busy) {
-      android.widget.Toast.makeText(
-        context, context.getString(com.offsec.nhterm.R.string.ai_busy_wait),
-        android.widget.Toast.LENGTH_SHORT,
-      ).show()
+      // 生成中再点发送 = 取消当前请求喵
+      cancelRunning()
       return
     }
     val text = input.text?.toString()?.trim().orEmpty()
     if (text.isEmpty()) return
     input.setText("")
+    draft = ""
+    saveDraft()
 
     if (!AiConfig.isConfigured(context)) {
       appendBubble(text, fromUser = true)
@@ -603,55 +702,82 @@ class AiAssistantOverlay(private val context: Context) {
     if (currentSessionId.isBlank()) newChat(silent = true)
     ensureAgent()
 
-    // 生成中提示喵：气泡先显示「正在思考…」并带跳动点喵
-    val bubble = appendBubble(context.getString(com.offsec.nhterm.R.string.ai_thinking), fromUser = false)
     val sb = StringBuilder()
-    // 记下引用，面板收起再打开时能把这条气泡补回来喵
-    busyBubble = bubble
+    val rb = StringBuilder()
     busyText = sb
+    busyReasoning = rb
+    busyBubble = null
+    liveTools.clear()
+    cancelRequested = false
+
+    // 新建本轮步骤卡喵
+    stepsCard = AiStepsCard.create(context)
+    chatBox.addView(stepsCard!!.root)
+
+    // 思考/正文气泡先放一个占位，之后边流边填喵
+    val bubble = appendBubble(context.getString(com.offsec.nhterm.R.string.ai_thinking), fromUser = false)
+    busyBubble = bubble
     startBusy()
+    refreshSendButton()
     val myGen = generation
 
     agent!!.send(text, object : AiAgent.Listener {
+      override fun onRound(round: Int) {
+        if (myGen != generation) return
+        liveTools.add("round:$round")
+        stepsCard?.appendLine("■ 第 $round 轮", AiDesign.STATUS_OK, bold = true)
+        scrollToBottom()
+      }
+
+      override fun onReasoning(t: String) {
+        if (myGen != generation) return
+        // 只累计，不显示原文喵：把整段英文思维链倒进气泡对用户没有价值，
+        // 商务界面上只体现「正在思考」这个状态就够了喵
+        rb.append(t)
+        if (sb.isEmpty()) statusLine.text = "… 思考中"
+      }
+
       override fun onText(t: String) {
         if (myGen != generation) return
-        // 第一个字到了就停掉「思考中」动画喵
-        stopBusy()
+        // 第一个字到了就停「思考中…」的跳动动画，但保持 busy=true（还能点停止）喵
+        stopTicker()
         sb.append(t)
-        val now = sb.toString()
-        val cur = busyBubble ?: bubble
-        if (now.contains("```")) {
-          // 带代码块的回复：整体重建气泡（AiCodeBlock 负责特殊框 + 复制按钮）喵
-          // 注意喵：必须在 remove 之前取 index，否则会拿到 -1 把气泡插到最上面去喵
-          val idx = chatBox.indexOfChild(cur)
-          chatBox.removeView(cur)
-          val view = AiCodeBlock.render(context, chatBox, now, false, dp(280))
-          chatBox.removeView(view)
-          chatBox.addView(view, idx.coerceIn(0, chatBox.childCount))
-          busyBubble = view
-        } else if (cur is TextView) {
-          cur.text = now
-        }
+        updateBubble(sb, rb)
         scrollToBottom()
       }
 
       override fun onToolStart(name: String, argsJson: String) {
         if (myGen != generation) return
-        statusLine.text = "${AiDesign.Symbol.BUSY} 调用 $name"
+        liveTools.add("tool:$name:start")
+        val brief = summarizeArgs(argsJson)
+        stepsCard?.appendLine(
+          "▌ $name" + (if (brief.isEmpty()) "  运行中…" else "  $brief  运行中…"),
+          AiDesign.ACCENT,
+        )
+        statusLine.text = "▌ $name $brief"
         scrollToBottom()
       }
 
       override fun onToolEnd(name: String, ok: Boolean, resultPreview: String) {
         if (myGen != generation) return
-        statusLine.text = (if (ok) AiDesign.Symbol.ON else AiDesign.Symbol.OFF) + " $name " + if (ok) AiDesign.LABEL_DONE else AiDesign.LABEL_FAILED
+        liveTools.add("tool:$name:" + if (ok) "ok" else "fail")
+        // 原地把刚才那行「运行中…」改成结果，步骤链不会越来越长喵
+        val doneText = if (ok) "■ $name  完成" else "■ $name  失败"
+        val doneColor = if (ok) AiDesign.STATUS_OK else AiDesign.STATUS_ERR
+        val card = stepsCard
+        if (card != null && card.replaceLastIfStarts(name, doneText, doneColor)) {
+          // 已原地更新喵
+        } else {
+          card?.appendLine(doneText, doneColor)
+        }
+        statusLine.text = (if (ok) AiDesign.Symbol.ON else AiDesign.Symbol.OFF) +
+          " $name " + if (ok) AiDesign.LABEL_DONE else AiDesign.LABEL_FAILED
+        scrollToBottom()
       }
 
       override fun onDone(fullText: String) {
         if (myGen != generation) return
-        // 首轮对话结束后给会话起名喵。
-        // 分两步，保证一定有名字喵：
-        //   1) 先本地截取用户第一句话，**立即**写进存储
-        //   2) 再异步请模型概括一个更好的名字覆盖它
+        // 首轮对话结束后给会话起名喵
         if (currentTitle == DEFAULT_TITLE && currentSessionId.isNotBlank()) {
           val sid = currentSessionId
           val quick = text.trim().replace('\n', ' ')
@@ -659,33 +785,33 @@ class AiAssistantOverlay(private val context: Context) {
           if (quick.isNotBlank()) {
             currentTitle = quick
             AiSessionStore.rename(context, sid, quick)
-            runCatching {
-              java.io.File(context.filesDir, "ai_title.log").appendText(
-                "${System.currentTimeMillis()} local title=$quick\n"
-              )
-            }
           }
-          // 再让模型优化喵
           AiTitleGenerator.generate(context, sid, text, fullText) { title ->
             if (currentSessionId == sid) currentTitle = title
-            runCatching {
-              java.io.File(context.filesDir, "ai_title.log").appendText(
-                "${System.currentTimeMillis()} model title=$title\n"
-              )
-            }
           }
         }
         stopBusy()
-        // 面板可能被收起过 —— 优先用当前气泡，没有就退回闭包里的那个喵
         val target = busyBubble ?: bubble
         busyBubble = null
         busyText = null
+        busyReasoning = null
         statusLine.text = ""
-        if (fullText.isBlank() && sb.isEmpty()) {
+        refreshSendButton()
+        if (fullText.isBlank() && sb.isEmpty() && !cancelRequested) {
           runCatching {
             if (target is TextView) target.text = context.getString(com.offsec.nhterm.R.string.ai_empty_reply)
             else appendBubble(context.getString(com.offsec.nhterm.R.string.ai_empty_reply), fromUser = false)
           }
+        }
+        if (cancelRequested) {
+          stepsCard?.appendLine("■ 已停止", AiDesign.STATUS_WARN)
+          // 正文还没开始流就被停掉时，把「正在思考…」占位换成停止提示喵
+          if (sb.isEmpty() && target is TextView) {
+            target.text = "已停止生成"
+            target.setTextColor(Color.parseColor(AiDesign.TEXT_MUTED))
+          }
+        } else {
+          stepsCard?.appendLine("■ 回答完成", AiDesign.STATUS_OK, bold = true)
         }
         scrollToBottom()
       }
@@ -695,14 +821,18 @@ class AiAssistantOverlay(private val context: Context) {
         stopBusy()
         busyBubble = null
         busyText = null
+        busyReasoning = null
         statusLine.text = ""
-        if (bubble is TextView) {
+        refreshSendButton()
+        // 有已流出的正文 → 在它下面补错误行；没正文才把错误当气泡喵
+        if (sb.isNotEmpty()) {
+          stepsCard?.appendLine("■ 出错：$message", AiDesign.STATUS_ERR)
+        } else if (bubble is TextView) {
           bubble.text = message
           bubble.setTextColor(Color.parseColor(AiDesign.STATUS_WARN))
         } else {
           appendBubble(message, fromUser = false)
         }
-        // 401/没密钥时给个直达设置的按钮喵
         if (message.contains("密钥") || message.contains("401")) {
           appendAction("去配置 AI") {
             runCatching {
@@ -737,6 +867,69 @@ class AiAssistantOverlay(private val context: Context) {
     })
   }
 
+  /** 把当前已累积的思考 + 正文刷新进气泡喵（流式逐字）喵 */
+  private fun updateBubble(sb: StringBuilder, rb: StringBuilder) {
+    val cur = busyBubble ?: return
+    val now = sb.toString()
+    if (now.contains("```")) {
+      // 代码块回复：整体重建（AiCodeBlock 负责特殊框 + 复制按钮）喵
+      val idx = chatBox.indexOfChild(cur)
+      chatBox.removeView(cur)
+      val view = AiCodeBlock.render(context, chatBox, now, false, dp(280))
+      chatBox.removeView(view)
+      chatBox.addView(view, idx.coerceIn(0, chatBox.childCount))
+      busyBubble = view
+      return
+    }
+    if (cur is TextView) {
+      cur.text = now
+      cur.setTextColor(Color.parseColor(AiDesign.TEXT_PRIMARY))
+      cur.typeface = null
+    }
+  }
+
+  /** 取消当前生成喵 */
+  private fun cancelRunning() {
+    if (!busy) return
+    cancelRequested = true
+    // 关键喵：不能在这里立刻 stopBusy() ——
+    // 旧请求的 onDone 回调稍后才到，如果 busy 已经变 false，
+    // 用户刚发的新消息会和旧回调的收尾打架喵。
+    // 只标记取消 + 断开连接，让 onDone 统一收尾喵。
+    statusLine.text = "正在停止…"
+    agent?.cancel()
+    scrollToBottom()
+  }
+
+  /** 发送按钮随 busy 切换为「停止」喵 */
+  private fun refreshSendButton() {
+    if (!::sendButton.isInitialized) return
+    sendButton.text = if (busy) "停止" else "发送"
+    sendButton.setTextColor(Color.parseColor(if (busy) AiDesign.STATUS_WARN else AiDesign.TEXT_SECOND))
+  }
+
+  /** 文件搜索：省略号给参数摘要喵 */
+  private fun summarizeArgs(argsJson: String): String {
+    val t = argsJson.replace('\n', ' ').trim()
+    return if (t.length > 46) t.take(46) + "…" else t
+  }
+
+  /** 草稿保存喵（存 SharedPreferences，被杀进程也能恢复）喵 */
+  private fun saveDraft() {
+    runCatching {
+      context.getSharedPreferences("nhterm_ai", Context.MODE_PRIVATE)
+        .edit().putString("chat_draft", draft).apply()
+    }
+  }
+
+  /** 开场恢复草稿喵 */
+  private fun loadDraft() {
+    draft = runCatching {
+      context.getSharedPreferences("nhterm_ai", Context.MODE_PRIVATE)
+        .getString("chat_draft", "") ?: ""
+    }.getOrDefault("")
+  }
+
   // ==================== UI 小工具喵 ====================
 
   /** 开始「生成中」动画喵 */
@@ -763,12 +956,18 @@ class AiAssistantOverlay(private val context: Context) {
     handler.post(ticker)
   }
 
+  /** 停止跳动动画（不改 busy 标志）喵 */
+  private fun stopTicker() {
+    busyTicker?.let { runCatching { busyHandler?.removeCallbacks(it) } }
+    busyTicker = null
+  }
+
   /** 停止动画喵 */
   private fun stopBusy() {
     busy = false
-    busyTicker?.let { runCatching { busyHandler?.removeCallbacks(it) } }
-    busyTicker = null
+    stopTicker()
     runCatching { statusLine.text = "" }
+    refreshSendButton()
   }
 
   /**

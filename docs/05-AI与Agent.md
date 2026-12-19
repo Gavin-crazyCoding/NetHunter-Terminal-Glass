@@ -13,9 +13,18 @@
 ## 二、AI 客户端（`utils/AIClient.java`）
 
 - 兼容 OpenAI 的聊天客户端（纯 HTTP，无第三方 SDK）
-- 两种用法：
+- 三种用法：
   1. `sendMessage(...)`：纯聊天（「询问 AI」解释终端输出）
-  2. `chat(...)`：带工具调用的 Agent 用（模型返回 `tool_calls`）
+  2. `chat(...)`：带工具调用的 Agent 用（非流式，返回 `tool_calls`；标题生成/测试连通性在用）
+  3. `chatStream(...)`：**流式 Agent**（`stream: true`），逐字回调 `onDelta`，工具调用增量按 index 拼接
+- `ChatStreamCallback`：`onDelta` / `onReasoning` / `onSuccess` / `onError` / `onCancelled`
+- `ChatHandle.cancel()` 可中途断开连接（`disconnect()`）实现「停止生成」
+- `ChatResult.streamed` 标记本轮内容是否已通过 `onDelta` 吐过，避免 UI 重复追加
+- 流式健壮性：
+  - 请求带 `Accept: text/event-stream`、`Connection: close`，避免复用已被服务端关闭的 keep-alive 连接（`unexpected end of stream`）
+  - 兼容层无视 `stream=true`、直接回整包 `application/json` 时走 `parseMessage` 兜底
+  - 流中途断掉但已收到内容/工具调用时按「部分结果」收尾，不把已显示的回答打成报错
+- 线程池用 `newCachedThreadPool`，慢流不会堵死标题生成等其它请求
 
 ## 三、Agent（`ai/AiAgent.kt` + `AgentToolExecutor.kt` + `AgentToolRegistry.kt`）
 
@@ -37,8 +46,17 @@
 用户提问 → 模型（带工具表） → 模型要求调用某工具 → 真实执行 → 结果喂回模型 → …（最多 N 轮）→ 最终回答
 ```
 
-`AiAgent.Listener` 回调：`onText` / `onToolStart` / `onToolEnd` / `onDone` / `onError` / `onNeedConfirm`。
+`AiAgent.Listener` 回调：`onText` / `onReasoning` / `onRound` / `onToolStart` / `onToolEnd` / `onDone` / `onError` / `onNeedConfirm`。
 `history` 是 JSONArray，`onHistoryChanged` 让 Overlay 自动持久化。
+
+**线程模型（重要，2026.7.11 修复 ANR）**：
+- `AIClient` 的网络请求在自己的线程池；`AiAgent` 另有一个单线程 `worker` 跑**工具执行**
+- `runRound()` 在收到模型结果（主线程回调）后，把 `handleRoundSuccess` 整段丢到 `worker`
+  —— 因为 `shell_exec` / `chroot_*` / 扫描类工具是**阻塞**的 `su` 子进程，
+  以前在主线程同步跑，主线程卡在 `BufferedReader.readLine()` 上，超过 8 秒直接 ANR 被杀
+- 所有 UI 回调经 `mainListener()` 包装统一 `Handler(Looper.getMainLooper()).post` 切回主线程
+- `cancel()`：置 `cancelled` + 断网络句柄 + 调用 `NhScripts.cancelActive()` 强杀阻塞中的 `su` 子进程
+- `NhScripts.activeProc` 记录当前子进程，`suWithCode` 的 finally 里复位
 
 ### 工具
 
@@ -65,6 +83,28 @@
 - 挂在 WindowManager 上（不属于任何 Activity），可在任意页面唤起
 - `AiOverlayHost`：进程级单例，持有 Overlay，切页面不消失
 - 悬浮球可拖动，松手吸附到边缘；可在设置中隐藏（`PanelAppearance.showFab`）
+
+### 流式与过程可视化（2026.7.11）
+
+- 正文：`onText` 每来一块就 `sb.append` 并刷新同一个气泡的 TextView，**逐字实时可见**；
+  出现 ``` 后整体重建为代码块布局
+- `onReasoning`：只累计、不把整段英文思维链倒进气泡；状态行显示「… 思考中」
+- 步骤卡 `AiStepsCard`：每轮 / 每个工具一行，直接画在对话流里，而不是只在顶部状态行闪一下
+  - 轮次：`■ 第 N 轮`
+  - 工具：`▌ 工具名  参数摘要  运行中…` → 完成后原地改成 `■ 工具名  完成/失败`
+  - 收尾：`■ 回答完成` / `■ 已停止` / `■ 出错：…`
+- 发送按钮在生成中切换为「停止」，取消后由 `onDone` 统一收尾（避免 busy 状态竞态）
+- 面板收起再打开：
+  - 请求进行中走 `reopenWhileBusy()` —— **只重建界面，绝不走 `loadSession()`**
+    （它会 `stopBusy()` + `generation++`，把正在流式的回调全掐断，表现为「收起再打开就没了」）
+  - 用 `busyText` / `liveTools` 还原步骤卡与正文气泡，接着继续流式
+  - `generation++` 仅用于真正的会话切换；切换时先 `agent.cancel()` 防止孤儿流
+
+### 输入草稿
+
+- 输入框 `TextWatcher` 实时存 `nhterm_ai` 的 `chat_draft` 键，收起/重开/被杀进程都能恢复
+- `restoringDraft` 标志避免程序回填触发 watcher
+- 成功发送后才清空草稿；`closePanel()` 也会存一次
 
 ## 六、设置页（`AiSettingsActivity.kt`）
 
@@ -103,6 +143,7 @@ AI 回复里的 ``` 代码围栏会被拆成独立片段：
 
 ## 十一、已知注意点
 
-- `AiAgent` 工具执行在主线程之外（网络/IO），UI 回调必须切主线程
+- `AiAgent` 工具执行必须在 `worker` 线程，绝不能在主线程同步跑 `su`/扫描（会 ANR）
+- `onSuccess` 里的工具执行整段在后台线程；UI 回调通过 `mainListener` 切主线程
 - 会话切换时 `history` 整体替换，注意与 `onHistoryChanged` 的持久化顺序
 - 工具结果长度要压缩，否则上下文很快爆掉
