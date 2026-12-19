@@ -42,6 +42,10 @@ class AiAssistantOverlay(private val context: Context) {
   private var panelHost: ViewGroup? = null
   private var ballParams: android.view.WindowManager.LayoutParams? = null
 
+  /** 悬浮球上次的位置喵：面板开合会隐藏/重建球，位置必须接着用喵 */
+  private var lastBallX = -1
+  private var lastBallY = -1
+
   private lateinit var chatScroll: ScrollView
   private lateinit var chatBox: LinearLayout
   private lateinit var input: EditText
@@ -146,8 +150,8 @@ class AiAssistantOverlay(private val context: Context) {
       android.graphics.PixelFormat.TRANSLUCENT,
     ).apply {
       gravity = Gravity.TOP or Gravity.START
-      x = dp(12)
-      y = dp(240)
+      x = if (lastBallX >= 0) lastBallX else dp(12)
+      y = if (lastBallY >= 0) lastBallY else dp(240)
     }
 
     // 拖动 + 点击喵
@@ -171,6 +175,8 @@ class AiAssistantOverlay(private val context: Context) {
           if (kotlin.math.abs(dx) > dp(6) || kotlin.math.abs(dy) > dp(6)) moved = true
           lp.x = startX + dx
           lp.y = startY + dy
+          lastBallX = lp.x
+          lastBallY = lp.y
           runCatching { wm.updateViewLayout(ball, lp) }
           true
         }
@@ -181,6 +187,8 @@ class AiAssistantOverlay(private val context: Context) {
             // 吸附到左右边缘喵
             val screenW = context.resources.displayMetrics.widthPixels
             lp.x = if (ev.rawX < screenW / 2) dp(12) else screenW - size - dp(12)
+            lastBallX = lp.x
+            lastBallY = lp.y
             runCatching { wm.updateViewLayout(ball, lp) }
           }
           true
@@ -211,6 +219,10 @@ class AiAssistantOverlay(private val context: Context) {
   }
 
   fun hideBall() {
+    ballParams?.let {
+      lastBallX = it.x
+      lastBallY = it.y
+    }
     ballView?.let { runCatching { wm.removeView(it) } }
     ballView = null
   }
@@ -223,14 +235,19 @@ class AiAssistantOverlay(private val context: Context) {
     val screenH = context.resources.displayMetrics.heightPixels
     val panelH = (screenH * 0.72).toInt()
 
+    // 流体玻璃喵：和侧边栏同一套材质（GlassBackdrop 抓背景 + 模糊 + 折射 + 高光）喵
+    com.offsec.nhterm.tools.ThemeManager.init(context)
+    val glass = com.offsec.nhterm.tools.ThemeManager.isGlass()
     val root = LinearLayout(context).apply {
       orientation = LinearLayout.VERTICAL
-      background = GradientDrawable().apply {
-        setColor(Color.parseColor("#F2" + AiDesign.BG_DEEP.removePrefix("#")))
-        cornerRadii = floatArrayOf(
-          dp(AiDesign.RADIUS_PANEL).toFloat(), dp(AiDesign.RADIUS_PANEL).toFloat(), dp(AiDesign.RADIUS_PANEL).toFloat(), dp(AiDesign.RADIUS_PANEL).toFloat(),
-          0f, 0f, 0f, 0f
-        )
+      if (!glass) {
+        background = GradientDrawable().apply {
+          setColor(Color.parseColor("#F2" + AiDesign.BG_DEEP.removePrefix("#")))
+          cornerRadii = floatArrayOf(
+            dp(AiDesign.RADIUS_PANEL).toFloat(), dp(AiDesign.RADIUS_PANEL).toFloat(), dp(AiDesign.RADIUS_PANEL).toFloat(), dp(AiDesign.RADIUS_PANEL).toFloat(),
+            0f, 0f, 0f, 0f
+          )
+        }
       }
       setPadding(dp(AiDesign.SPACE_MD), dp(AiDesign.SPACE_MD), dp(AiDesign.SPACE_MD), dp(AiDesign.SPACE_SM))
     }
@@ -243,7 +260,9 @@ class AiAssistantOverlay(private val context: Context) {
     header.addView(TextView(context).apply {
       text = "AI Agent"
       textSize = 16f
-      setTextColor(Color.WHITE)
+      setTextColor(
+        if (glass) androidx.core.content.ContextCompat.getColor(context, com.offsec.nhterm.R.color.glass_on_surface)
+        else Color.WHITE)
       setTypeface(typeface, android.graphics.Typeface.BOLD)
       layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
     })
@@ -266,7 +285,9 @@ class AiAssistantOverlay(private val context: Context) {
       typeface = AiDesign.monoFont()
       text = ""
       textSize = 11.5f
-      setTextColor(Color.parseColor(AiDesign.TEXT_SECOND))
+      setTextColor(
+        if (glass) androidx.core.content.ContextCompat.getColor(context, com.offsec.nhterm.R.color.glass_on_surface_muted)
+        else Color.parseColor(AiDesign.TEXT_SECOND))
       setPadding(0, dp(AiDesign.SPACE_SM), 0, dp(AiDesign.SPACE_TIGHT))
     }
     root.addView(statusLine)
@@ -290,14 +311,24 @@ class AiAssistantOverlay(private val context: Context) {
     input = EditText(context).apply {
       hint = context.getString(com.offsec.nhterm.R.string.ai_chat_hint)
       textSize = 14f
-      setTextColor(Color.WHITE)
-      setHintTextColor(Color.parseColor(AiDesign.TEXT_MUTED))
+      setTextColor(
+        if (glass) androidx.core.content.ContextCompat.getColor(context, com.offsec.nhterm.R.color.glass_on_surface)
+        else Color.WHITE)
+      setHintTextColor(
+        if (glass) androidx.core.content.ContextCompat.getColor(context, com.offsec.nhterm.R.color.glass_on_surface_muted)
+        else Color.parseColor(AiDesign.TEXT_MUTED))
       inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
       maxLines = 4
-      background = GradientDrawable().apply {
-        setColor(Color.parseColor(AiDesign.SURFACE_ALT))
-        cornerRadius = dp(AiDesign.RADIUS_MD).toFloat()
-        setStroke(dp(1), Color.parseColor(AiDesign.BORDER))
+      if (glass) {
+        // 和侧边栏未选中 chip 同款：极薄玻璃 + 细亮边喵
+        background = androidx.core.content.ContextCompat.getDrawable(
+          context, com.offsec.nhterm.R.drawable.bg_chip_unselected)
+      } else {
+        background = GradientDrawable().apply {
+          setColor(Color.parseColor(AiDesign.SURFACE_ALT))
+          cornerRadius = dp(AiDesign.RADIUS_MD).toFloat()
+          setStroke(dp(1), Color.parseColor(AiDesign.BORDER))
+        }
       }
       setPadding(dp(AiDesign.SPACE_MD), dp(AiDesign.SPACE_SM), dp(AiDesign.SPACE_MD), dp(AiDesign.SPACE_SM))
       layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
@@ -339,6 +370,8 @@ class AiAssistantOverlay(private val context: Context) {
     // 没有悬浮窗权限时降级挂到当前 Activity 里 —— 这样即使一直不授权，
     // 用户从工具箱也能打开 Agent 喵（防呆路径）喵。
     val act = activityProvider?.invoke()
+    // 玻璃底必须在面板上屏前抓，否则会把面板自己抓进背景喵
+    if (glass) applyGlassBackdrop(act, root, panelH, glass)
     val attached = runCatching { wm.addView(root, lp); true }.getOrDefault(false)
 
     if (!attached && act != null) {
@@ -376,8 +409,17 @@ class AiAssistantOverlay(private val context: Context) {
     } else if (attached) {
       diagPanel("panel attached as overlay window")
     }
+    // 只有真正挂上去了才隐藏球喵（挂失败还要靠球重试）喵
+    val mounted = attached || panelHost != null
+    if (!mounted) {
+      panelView = null
+      runCatching { wm.removeView(root) }
+      return
+    }
     panelView = root
     isOpen = true
+    // 面板开了就把球收起来喵：玻璃是半透明的，球留在上面会压住对话文字喵
+    hideBall()
 
     // 把上次没发出去的草稿回填回来喵
     loadDraft()
@@ -397,6 +439,49 @@ class AiAssistantOverlay(private val context: Context) {
     } else {
       // 默认恢复上一次的会话喵（除非明确新建了）喵
       restoreLastSession()
+    }
+  }
+
+  /**
+   * 给 AI 面板铺上侧边栏同款流体玻璃底喵。
+   *
+   * 侧边栏是整高抽屉，AI 面板是底部圆角卡片 —— 材质流程完全一样喵：
+   *   GlassBackdrop 抓当前页面 → 降采样 → StackBlur → 边缘折射/色散
+   *   → 冷色 tint → 顶部厚高光 + 底部内阴影 + 双线边缘 + 左上反光点
+   * 只是抓取矩形换成面板所在区域喵。
+   */
+  private fun applyGlassBackdrop(
+    act: android.app.Activity?,
+    root: View,
+    panelH: Int,
+    glass: Boolean,
+  ) {
+    if (!glass) return
+    val dm = context.resources.displayMetrics
+    val w = (dm.widthPixels - dp(16)).coerceAtLeast(1)
+    val left = dp(8)
+    val top = (dm.heightPixels - panelH - dp(12)).coerceAtLeast(0)
+
+    // 只有宿主页面在前台时抓图才有意义；后台/别的 App 上悬浮 → 用静态玻璃兜底喵
+    val canCapture = act != null && !act.isFinishing &&
+      runCatching { act.hasWindowFocus() }.getOrDefault(false)
+
+    if (canCapture) {
+      runCatching {
+        com.offsec.nhterm.tools.GlassBackdrop.captureRect(
+          act!!, left, top, w, panelH, dp(20).toFloat(),
+        ) { bmp ->
+          val d = android.graphics.drawable.BitmapDrawable(context.resources, bmp)
+          com.offsec.nhterm.tools.PanelAppearance.init(context)
+          d.alpha = (com.offsec.nhterm.tools.PanelAppearance.alpha() * 255 / 100).coerceIn(0, 255)
+          root.background = d
+        }
+      }.onFailure {
+        root.background = com.offsec.nhterm.tools.GlassStyle.glassPanel(context, AiDesign.RADIUS_PANEL)
+      }
+    } else {
+      // 静态玻璃：同样半透明 + 高光 + 描边喵
+      root.background = com.offsec.nhterm.tools.GlassStyle.glassPanel(context, AiDesign.RADIUS_PANEL)
     }
   }
 
@@ -476,6 +561,10 @@ class AiAssistantOverlay(private val context: Context) {
     }
     panelView = null
     isOpen = false
+    // 面板收起后把球放回来喵（仅当用户没关掉悬浮球开关）喵
+    runCatching {
+      if (AiConfig.bubbleEnabled(context)) ensureBall()
+    }
   }
 
   fun toggle() {
@@ -996,14 +1085,24 @@ class AiAssistantOverlay(private val context: Context) {
   }
 
   private fun actionChip(label: String, onClick: () -> Unit): TextView {
+    val glass = com.offsec.nhterm.tools.ThemeManager.let {
+      it.init(context); it.isGlass()
+    }
     val tv = TextView(context).apply {
       text = label
       textSize = 13f
-      setTextColor(Color.parseColor(AiDesign.ACCENT))
-      background = GradientDrawable().apply {
-        setColor(Color.parseColor(AiDesign.SURFACE))
-        cornerRadius = dp(AiDesign.RADIUS_MD).toFloat()
-        setStroke(dp(1), Color.parseColor(AiDesign.BORDER))
+      if (glass) {
+        setTextColor(androidx.core.content.ContextCompat.getColor(
+          context, com.offsec.nhterm.R.color.glass_on_surface))
+        background = androidx.core.content.ContextCompat.getDrawable(
+          context, com.offsec.nhterm.R.drawable.bg_chip_unselected)
+      } else {
+        setTextColor(Color.parseColor(AiDesign.ACCENT))
+        background = GradientDrawable().apply {
+          setColor(Color.parseColor(AiDesign.SURFACE))
+          cornerRadius = dp(AiDesign.RADIUS_MD).toFloat()
+          setStroke(dp(1), Color.parseColor(AiDesign.BORDER))
+        }
       }
       setPadding(dp(AiDesign.SPACE_MD), dp(AiDesign.SPACE_SM), dp(AiDesign.SPACE_MD), dp(AiDesign.SPACE_SM))
       isClickable = true
@@ -1022,12 +1121,24 @@ class AiAssistantOverlay(private val context: Context) {
   }
 
   private fun iconButton(text: String, onClick: () -> Unit): TextView {
+    val glass = com.offsec.nhterm.tools.ThemeManager.let {
+      it.init(context); it.isGlass()
+    }
     val tv = TextView(context).apply {
       this.text = text
-      textSize = 17f
+      textSize = if (glass) 14f else 17f
       gravity = Gravity.CENTER
-      setTextColor(Color.parseColor(AiDesign.TEXT_SECOND))
-      setPadding(dp(AiDesign.SPACE_SM), dp(AiDesign.SPACE_TIGHT), dp(AiDesign.SPACE_SM), dp(AiDesign.SPACE_TIGHT))
+      setTextColor(
+        if (glass) androidx.core.content.ContextCompat.getColor(context, com.offsec.nhterm.R.color.glass_on_surface)
+        else Color.parseColor(AiDesign.TEXT_SECOND))
+      if (glass) {
+        // 与侧边栏顶部按钮同款：极薄玻璃 chip + 细亮边喵
+        background = androidx.core.content.ContextCompat.getDrawable(
+          context, com.offsec.nhterm.R.drawable.bg_chip_unselected)
+        setPadding(dp(10), dp(6), dp(10), dp(6))
+      } else {
+        setPadding(dp(AiDesign.SPACE_SM), dp(AiDesign.SPACE_TIGHT), dp(AiDesign.SPACE_SM), dp(AiDesign.SPACE_TIGHT))
+      }
       isClickable = true
       setOnClickListener { onClick() }
     }

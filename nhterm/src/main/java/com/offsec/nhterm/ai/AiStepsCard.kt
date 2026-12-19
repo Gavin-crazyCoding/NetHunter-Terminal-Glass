@@ -76,12 +76,14 @@ class AiStepsCard private constructor(
     /** 建一张新的步骤卡喵 */
     fun create(context: Context): AiStepsCard {
       val lines = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+      com.offsec.nhterm.tools.ThemeManager.init(context)
+      val glass = com.offsec.nhterm.tools.ThemeManager.isGlass()
       val root = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         background = GradientDrawable().apply {
-          setColor(Color.parseColor(AiDesign.SURFACE))
+          setColor(Color.parseColor(if (glass) "#14FFFFFF" else AiDesign.SURFACE))
           cornerRadius = dp(context, AiDesign.RADIUS_SM).toFloat()
-          setStroke(dp(context, 1), Color.parseColor(AiDesign.BORDER))
+          setStroke(dp(context, 1), Color.parseColor(if (glass) "#26FFFFFF" else AiDesign.BORDER))
         }
         setPadding(dp(context, 10), dp(context, 6), dp(context, 10), dp(context, 6))
         addView(lines)

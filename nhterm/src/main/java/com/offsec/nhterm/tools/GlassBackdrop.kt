@@ -46,17 +46,39 @@ object GlassBackdrop {
     anchor: View,
     onReady: (Bitmap) -> Unit,
   ) {
-    val root = activity.window.decorView.rootView
     // 抽屉关闭时被平移到屏幕外，getDrawingRect 的 left 是负值；
     // 但它最终滑出后贴左边缘（gravity=start），所以目标是 x=0。
     // y 坐标不受水平平移影响，用屏幕绝对坐标才准喵。
     val location = IntArray(2)
     anchor.getLocationOnScreen(location)
-    val panelLeft = 0
-    val panelTop = location[1]
-    val panelW = anchor.width.coerceAtLeast(1)
-    val panelH = anchor.height.coerceAtLeast(1)
+    captureRect(
+      activity,
+      panelLeft = 0,
+      panelTop = location[1],
+      panelW = anchor.width.coerceAtLeast(1),
+      panelH = anchor.height.coerceAtLeast(1),
+      cornerPx = 26f,
+      onReady = onReady,
+    )
+  }
 
+  /**
+   * 抓取指定屏幕矩形并生成玻璃底喵。
+   *
+   * 给 AI 悬浮面板这类**不贴边**的圆角卡片用喵：矩形可以任意，
+   * 圆角按调用方给的像素半径裁切，其余光学处理与侧边栏完全一致喵。
+   */
+  @SuppressLint("ClickableViewAccessibility")
+  fun captureRect(
+    activity: Activity,
+    panelLeft: Int,
+    panelTop: Int,
+    panelW: Int,
+    panelH: Int,
+    cornerPx: Float,
+    onReady: (Bitmap) -> Unit,
+  ) {
+    val root = activity.window.decorView.rootView
     val full = Bitmap.createBitmap(
       root.width.coerceAtLeast(1),
       root.height.coerceAtLeast(1),
@@ -97,14 +119,14 @@ object GlassBackdrop {
     // ---- 光学扭曲喵 ----
     // 先做边缘折射（背景被"吸"进玻璃），再做色散（RGB 错位）喵。
     // 只在边缘带内计算，中间直接拷贝，开销可控喵。
-    val cornerPx = (bw * 26f / 320f).coerceAtLeast(3f)  // 面板圆角按比例缩到采样图
+    val cornerSample = (bw * 26f / 320f).coerceAtLeast(3f)  // 面板圆角按比例缩到采样图
     val refractionBand = (bw * 0.14f).toInt().coerceIn(3, bw / 3)
     val refractionStrength = if (lowEnd) 2.2f else 3.6f
     val refracted = GlassRefraction.apply(
-      blurredRaw, refractionBand, refractionStrength, cornerPx
+      blurredRaw, refractionBand, refractionStrength, cornerSample
     )
     val blurred = GlassRefraction.chromaticEdge(
-      refracted, refractionBand, if (lowEnd) 0.5f else 0.9f, cornerPx
+      refracted, refractionBand, if (lowEnd) 0.5f else 0.9f, cornerSample
     )
 
     // 放大回面板尺寸，叠 tint / 高光 / 折射边
@@ -214,7 +236,7 @@ object GlassBackdrop {
       color = Color.argb(0x66, 0xFF, 0xFF, 0xFF)
     }
     val rr = RectF(1.2f, 1.2f, panelW - 1.2f, panelH - 1.2f)
-    g.drawRoundRect(rr, 26f, 26f, edgeOuter)
+    g.drawRoundRect(rr, cornerPx, cornerPx, edgeOuter)
 
     val edgeInner = Paint(Paint.ANTI_ALIAS_FLAG).apply {
       style = Paint.Style.STROKE
@@ -222,7 +244,7 @@ object GlassBackdrop {
       color = Color.argb(0x1A, 0x00, 0x00, 0x00)
     }
     val rr2 = RectF(3.2f, 3.2f, panelW - 3.2f, panelH - 3.2f)
-    g.drawRoundRect(rr2, 24f, 24f, edgeInner)
+    g.drawRoundRect(rr2, (cornerPx - 2f).coerceAtLeast(0f), (cornerPx - 2f).coerceAtLeast(0f), edgeInner)
 
     // ⑥ 左上角一枚柔和高光斑点（果冻表面的反光点）喵
     val glint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -244,7 +266,7 @@ object GlassBackdrop {
     val clipPath = Path().apply {
       addRoundRect(
         RectF(0f, 0f, panelW.toFloat(), panelH.toFloat()),
-        26f, 26f, Path.Direction.CW
+        cornerPx, cornerPx, Path.Direction.CW
       )
     }
     val clipped = Bitmap.createBitmap(panelW, panelH, Bitmap.Config.ARGB_8888)

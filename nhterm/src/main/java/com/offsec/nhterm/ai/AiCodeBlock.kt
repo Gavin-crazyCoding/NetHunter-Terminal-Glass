@@ -35,6 +35,29 @@ import com.offsec.nhterm.tools.JellyTouch
  */
 object AiCodeBlock {
 
+  /** 是否处于玻璃模式喵（每块气泡实时取，切换主题后下次渲染生效）喵 */
+  private fun glass(context: Context): Boolean {
+    com.offsec.nhterm.tools.ThemeManager.init(context)
+    return com.offsec.nhterm.tools.ThemeManager.isGlass()
+  }
+
+  /** 气泡底：玻璃模式用极薄半透明 + 细亮边，和侧边栏卡片同源喵 */
+  private fun bubbleBg(context: Context, fromUser: Boolean): GradientDrawable {
+    return if (glass(context)) {
+      GradientDrawable().apply {
+        setColor(if (fromUser) Color.parseColor("#335B8FD6") else Color.parseColor("#1FFFFFFF"))
+        cornerRadius = dp(context, AiDesign.RADIUS_MD).toFloat()
+        setStroke(dp(context, 1), Color.parseColor("#2EFFFFFF"))
+      }
+    } else {
+      GradientDrawable().apply {
+        setColor(if (fromUser) Color.parseColor(AiDesign.ACCENT_SOFT)
+        else Color.parseColor(AiDesign.SURFACE_ALT))
+        cornerRadius = dp(context, AiDesign.RADIUS_MD).toFloat()
+      }
+    }
+  }
+
   /** 一个片段喵：text 为空表示纯代码块喵 */
   data class Piece(
     val text: String,
@@ -110,11 +133,8 @@ object AiCodeBlock {
         bottomMargin = dp(context, 2)
         gravity = Gravity.START
       }
-      // 气泡底色（跟原来一致）喵
-      background = GradientDrawable().apply {
-        setColor(Color.parseColor(AiDesign.SURFACE_ALT))
-        cornerRadius = dp(context, AiDesign.RADIUS_MD).toFloat()
-      }
+      // 气泡底色（跟原来一致；玻璃模式换半透明）喵
+      background = bubbleBg(context, fromUser = false)
       setPadding(dp(context, AiDesign.SPACE_SM), dp(context, AiDesign.SPACE_SM),
         dp(context, AiDesign.SPACE_SM), dp(context, AiDesign.SPACE_SM))
     }
@@ -144,11 +164,7 @@ object AiCodeBlock {
       setTextColor(if (fromUser) Color.WHITE else Color.parseColor(AiDesign.TEXT_PRIMARY))
       setTextIsSelectable(true)
       setLineSpacing(dp(context, 2).toFloat(), 1f)
-      background = GradientDrawable().apply {
-        setColor(if (fromUser) Color.parseColor(AiDesign.ACCENT_SOFT)
-        else Color.parseColor(AiDesign.SURFACE_ALT))
-        cornerRadius = dp(context, AiDesign.RADIUS_MD).toFloat()
-      }
+      background = bubbleBg(context, fromUser)
       setPadding(dp(context, AiDesign.SPACE_MD), dp(context, AiDesign.SPACE_SM),
         dp(context, AiDesign.SPACE_MD), dp(context, AiDesign.SPACE_SM))
       layoutParams = LinearLayout.LayoutParams(
