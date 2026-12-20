@@ -199,10 +199,12 @@ object McpServer {
     val out = runCatching { executor?.execute(name, argsJson) ?: "{\"error\":\"executor not ready\"}" }
       .getOrElse { "{\"error\":\"${it.message}\"}" }
     val parsed = runCatching { JSONObject(out) }.getOrNull()
-    val text = if (parsed != null && parsed.has("error")) "错误：${parsed.optString("error")}"
-               else out.take(8000)
+    val isError = parsed != null && parsed.has("error")
+    val text = if (isError) "错误：${parsed!!.optString("error")}" else out.take(8000)
+    // MCP 规范：工具失败要标记 isError=true，客户端才能正确识别失败喵
     return JSONObject().put("content", JSONArray().put(JSONObject()
       .put("type", "text").put("text", text)))
+      .put("isError", isError)
   }
 
   private fun toolError(msg: String): JSONObject = JSONObject()
