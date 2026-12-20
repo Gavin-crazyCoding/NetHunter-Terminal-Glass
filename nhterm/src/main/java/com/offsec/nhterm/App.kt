@@ -38,6 +38,14 @@ class App : Application() {
       com.offsec.nhterm.plugin.PluginManager.scan(this)
     }
 
+    // MCP 服务喵：按配置拉起，让外部应用可远程控制本终端喵
+    runCatching {
+      com.offsec.nhterm.mcp.McpConfig.init(this)
+      if (com.offsec.nhterm.mcp.McpConfig.enabled(this)) {
+        com.offsec.nhterm.mcp.McpService.start(this)
+      }
+    }
+
     // 记录前台 Activity，供「浮层页面的自绘高斯模糊」抓下层画面喵
     registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
       override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: Bundle?) {}

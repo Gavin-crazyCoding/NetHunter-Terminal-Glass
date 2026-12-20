@@ -1,5 +1,6 @@
 package com.offsec.nhterm.ai
 
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -252,6 +253,70 @@ class AiSettingsActivity : AppCompatActivity() {
         .show()
     })
     c.addView(GlassUi.spaced(this, promptCard))
+
+    // ==================== MCP 服务喵 ====================
+    c.addView(GlassUi.sectionTitle(this, getString(R.string.mcp_title)))
+    val mcpCard = GlassUi.card(this)
+    mcpCard.addView(TextView(this).apply {
+      text = getString(R.string.mcp_desc)
+      textSize = 12.5f
+      setTextColor(Color.parseColor(AiDesign.TEXT_SECOND))
+      setLineSpacing(GlassUi.dp(this@AiSettingsActivity, 3).toFloat(), 1f)
+      setPadding(GlassUi.dp(this@AiSettingsActivity, 16), GlassUi.dp(this@AiSettingsActivity, 12),
+        GlassUi.dp(this@AiSettingsActivity, 16), GlassUi.dp(this@AiSettingsActivity, 6))
+    })
+    com.offsec.nhterm.mcp.McpConfig.init(this)
+    // 端点喵
+    mcpCard.addView(GlassUi.kv(this, getString(R.string.mcp_endpoint),
+      com.offsec.nhterm.mcp.McpConfig.endpoint(this)))
+    mcpCard.addView(GlassUi.divider(this))
+    // 开关喵
+    mcpCard.addView(toggleRow(getString(R.string.mcp_enable),
+      com.offsec.nhterm.mcp.McpConfig.enabled(this)) { on ->
+      com.offsec.nhterm.mcp.McpConfig.setEnabled(this, on)
+      if (on) {
+        com.offsec.nhterm.mcp.McpService.start(this)
+        toast(getString(R.string.mcp_started))
+      } else {
+        com.offsec.nhterm.mcp.McpService.stop(this)
+        toast(getString(R.string.mcp_stopped))
+      }
+    })
+    mcpCard.addView(GlassUi.divider(this))
+    // 局域网访问喵
+    mcpCard.addView(toggleRow(getString(R.string.mcp_remote),
+      com.offsec.nhterm.mcp.McpConfig.allowRemote(this)) { on ->
+      com.offsec.nhterm.mcp.McpConfig.setAllowRemote(this, on)
+      if (com.offsec.nhterm.mcp.McpConfig.enabled(this)) {
+        com.offsec.nhterm.mcp.McpService.restart(this)
+      }
+      recreate()
+    })
+    mcpCard.addView(GlassUi.divider(this))
+    // 令牌显示/复制喵
+    mcpCard.addView(GlassUi.buttonGhost(this, getString(R.string.mcp_token_show)) {
+      val token = com.offsec.nhterm.mcp.McpConfig.token(this)
+      android.app.AlertDialog.Builder(this)
+        .setTitle(R.string.mcp_token)
+        .setMessage(token)
+        .setPositiveButton(android.R.string.copy,
+          android.content.DialogInterface.OnClickListener { _, _ ->
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("MCP token", token))
+            toast("已复制")
+          })
+        .setNegativeButton(R.string.ai_settings_prompt_ok, null)
+        .show()
+    })
+    mcpCard.addView(GlassUi.buttonGhost(this, getString(R.string.mcp_token_reset)) {
+      com.offsec.nhterm.mcp.McpConfig.regenerateToken(this)
+      if (com.offsec.nhterm.mcp.McpConfig.enabled(this)) {
+        com.offsec.nhterm.mcp.McpService.restart(this)
+      }
+      toast("令牌已重置")
+      recreate()
+    })
+    c.addView(GlassUi.spaced(this, mcpCard))
 
     // ==================== 插件管理喵 ====================
     c.addView(GlassUi.sectionTitle(this, getString(R.string.plugin_title)))

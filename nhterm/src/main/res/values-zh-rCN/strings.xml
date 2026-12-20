@@ -712,4 +712,16 @@
   <string name="plugin_disable">禁用</string>
   <string name="plugin_tools">工具</string>
   <string name="plugin_error">错误</string>
+  <string name="mcp_title">MCP 服务</string>
+  <string name="mcp_desc">把终端全部能力通过标准 MCP 协议暴露给其它应用，实现多端协作喵。</string>
+  <string name="mcp_enable">启用 MCP 服务</string>
+  <string name="mcp_remote">允许局域网访问（0.0.0.0）</string>
+  <string name="mcp_endpoint">服务地址</string>
+  <string name="mcp_token">访问令牌</string>
+  <string name="mcp_token_show">显示 / 复制令牌</string>
+  <string name="mcp_token_reset">重置令牌</string>
+  <string name="mcp_port">端口</string>
+  <string name="mcp_started">MCP 服务已启动</string>
+  <string name="mcp_stopped">MCP 服务已停止</string>
+  <string name="mcp_hint">调用时带 Authorization: Bearer &lt;token&gt; 头。方法：initialize / tools/list / tools/call喵。</string>
 </resources>

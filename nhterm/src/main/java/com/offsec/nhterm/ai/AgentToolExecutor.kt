@@ -52,6 +52,41 @@ class AgentToolExecutor(
   }
 
   private fun dispatch(name: String, a: JSONObject): String {
+    // ==================== MCP 服务喵 ====================
+    when (name) {
+      "mcp_status" -> {
+        val m = com.offsec.nhterm.mcp.McpConfig
+        m.init(context)
+        return org.json.JSONObject()
+          .put("running", com.offsec.nhterm.mcp.McpServer.isRunning())
+          .put("endpoint", m.endpoint(context))
+          .put("port", m.port(context))
+          .put("enabled", m.enabled(context))
+          .put("allow_remote", m.allowRemote(context))
+          .put("token", m.token(context))
+          .toString()
+      }
+      "mcp_control" -> {
+        val action = a.optString("action", "status")
+        return when (action) {
+          "start" -> { com.offsec.nhterm.mcp.McpConfig.setEnabled(context, true); com.offsec.nhterm.mcp.McpService.start(context); "{\"ok\":true,\"action\":\"start\"}" }
+          "stop" -> { com.offsec.nhterm.mcp.McpConfig.setEnabled(context, false); com.offsec.nhterm.mcp.McpService.stop(context); "{\"ok\":true,\"action\":\"stop\"}" }
+          "restart" -> { com.offsec.nhterm.mcp.McpService.restart(context); "{\"ok\":true,\"action\":\"restart\"}" }
+          else -> "{\"ok\":true,\"action\":\"status\",\"running\":${com.offsec.nhterm.mcp.McpServer.isRunning()}}"
+        }
+      }
+      "mcp_config" -> {
+        val m = com.offsec.nhterm.mcp.McpConfig
+        m.init(context)
+        if (a.has("port")) m.setPort(context, a.optInt("port", m.port(context)))
+        if (a.has("allow_remote")) m.setAllowRemote(context, a.optBoolean("allow_remote"))
+        val token = if (a.optBoolean("reset_token", false)) m.regenerateToken(context) else m.token(context)
+        if (m.enabled(context)) com.offsec.nhterm.mcp.McpService.restart(context)
+        return org.json.JSONObject()
+          .put("ok", true).put("endpoint", m.endpoint(context)).put("token", token).toString()
+      }
+    }
+
     // ==================== 插件工具喵 ====================
     // 内置工具匹配不到时，先让插件系统试；这样插件不用改本文件喵
     val builtinNames = AgentToolRegistry.ALL.any { it.name == name }

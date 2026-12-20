@@ -244,6 +244,15 @@ object AgentToolRegistry {
     Tool("nfc_write", "打开 NFC 写卡页面。", group = Group.HARDWARE),
     Tool("qr_generate", "生成二维码（打开二维码工具页并预填内容）。", params = listOf(
       Param("content", ParamType.STRING, "要编码的内容")), group = Group.TOOLKIT),
+
+    // ==================== MCP 服务喵 ====================
+    Tool("mcp_status", "查 MCP 服务状态：是否运行、监听地址、端口、端点、Token。用户问「MCP 开了吗」「远程控制地址」时用。", group = Group.SYSTEM),
+    Tool("mcp_control", "启动/停止/重启 MCP 服务，让外部应用通过标准 MCP 协议远程控制本终端。", params = listOf(
+      Param("action", ParamType.ENUM, "操作", choices = listOf("start","stop","restart","status"))), group = Group.SYSTEM),
+    Tool("mcp_config", "配置 MCP 服务：端口、是否允许局域网访问、重置 Token。", params = listOf(
+      Param("port", ParamType.INTEGER, "监听端口（1024-65535）", required = false),
+      Param("allow_remote", ParamType.BOOLEAN, "是否监听 0.0.0.0 允许局域网", required = false),
+      Param("reset_token", ParamType.BOOLEAN, "是否重置访问令牌", required = false)), group = Group.SYSTEM),
   )
 
   /** 按名字找工具喵（内置 + 已启用插件）喵 */
@@ -354,6 +363,7 @@ object AgentToolRegistry {
     appendLine("系统：sys_info / sys_reboot / ps_list / net_connections / net_ping / net_request")
     appendLine("        clipboard_read / clipboard_write / speak / notify / share_text")
     appendLine("AI：ai_settings / ai_session_list")
+    appendLine("MCP 远程控制：mcp_status / mcp_control / mcp_config —— 把全部工具通过标准 MCP 协议暴露给外部应用，实现多端协作喵")
     appendLine("插件工具：由第三方开发者提供，出现在「插件」分组，名字以插件声明为准；调法与其它工具完全一样喵")
     appendLine()
     appendLine("【工作方式 —— 用户能做的你也必须能做】")

@@ -864,4 +864,16 @@
   <string name="plugin_disable">Disable</string>
   <string name="plugin_tools">Tools</string>
   <string name="plugin_error">Error</string>
+  <string name="mcp_title">MCP Service</string>
+  <string name="mcp_desc">Expose all terminal capabilities to other apps via the standard Model Context Protocol for multi-device collaboration.</string>
+  <string name="mcp_enable">Enable MCP service</string>
+  <string name="mcp_remote">Allow LAN access (0.0.0.0)</string>
+  <string name="mcp_endpoint">Endpoint</string>
+  <string name="mcp_token">Access token</string>
+  <string name="mcp_token_show">Show / copy token</string>
+  <string name="mcp_token_reset">Regenerate token</string>
+  <string name="mcp_port">Port</string>
+  <string name="mcp_started">MCP service started</string>
+  <string name="mcp_stopped">MCP service stopped</string>
+  <string name="mcp_hint">Use Authorization: Bearer &lt;token&gt; header. Tools: initialize / tools/list / tools/call.</string>
 </resources>

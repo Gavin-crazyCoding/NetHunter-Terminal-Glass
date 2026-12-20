@@ -2,7 +2,20 @@
 
 > 记录本 Fork 相对上游 NetHunter Terminal 的增强喵。
 
-## v2026.7.14（当前开发版）
+## v2026.7.15（当前开发版）
+
+### 新增：MCP 服务（多端协作）
+
+- 内嵌标准 MCP（Model Context Protocol）服务，把全部 76 个工具暴露给外部应用 / 其它设备喵
+- 纯 `ServerSocket` 手写 HTTP + JSON-RPC 2.0，零第三方依赖（Android 无 com.sun.net.httpserver）喵
+- 支持 `initialize` / `ping` / `tools/list` / `tools/call` / `notifications/*` 喵
+- Bearer Token 鉴权，默认只监听 127.0.0.1:8765，可开启局域网访问喵
+- 前台服务保活；App 启动按配置自动拉起喵
+- 新增 3 个 MCP 工具（mcp_status / mcp_control / mcp_config），内置 Agent 自己也能管理 MCP 喵
+- 实测：initialize 握手、tools/list 返回 76 工具、tools/call device_status 执行成功、未授权 401 喵
+- 文档：`docs/12-MCP服务.md`；kali-chroot-exec skill 升级 2.0 匹配 MCP 状态喵
+
+## v2026.7.14
 
 ### 修复：shell_exec 输出噪声
 
