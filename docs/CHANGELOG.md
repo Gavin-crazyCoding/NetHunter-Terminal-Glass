@@ -2,7 +2,16 @@
 
 > 记录本 Fork 相对上游 NetHunter Terminal 的增强喵。
 
-## v2026.7.13（当前开发版）
+## v2026.7.14（当前开发版）
+
+### 修复：shell_exec 输出噪声
+
+- `AgentToolExecutor` 里所有 `sh -lc`（login shell）改为 `sh -c` + 显式 `export PATH` 喵
+- 根因：`sh -lc` 会 source Kali 的 `/etc/profile`，其中的脚本在 PATH 就绪前调用 `id`、用 `[` 比较非法数字，导致每条命令都冒出 `id: not found` 和 `[: Illegal number:` 两行噪声喵
+- 影响范围：`shell_exec`、`command_run`、`ps_list`、`net_connections`、`fs_chmod` 等所有 chroot 命令执行喵
+- 端到端实测：Agent 跑 `echo hello` 输出干净，只剩 `hello` 喵
+
+## v2026.7.13
 
 ### 新增：插件系统
 

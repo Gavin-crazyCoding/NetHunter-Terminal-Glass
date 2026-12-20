@@ -229,8 +229,8 @@ class AgentToolExecutor(
       }
       val bb = busybox()
       val chroot = ChrootManager.CHROOT
-      // 用 sh -lc 让 PATH 生效喵
-      val wrapped = "$bb chroot $chroot /bin/sh -lc " + shQuote(cmd)
+      // 用 sh -c + 显式 PATH，避免 source /etc/profile 的噪声喵
+      val wrapped = "$bb chroot $chroot /bin/sh -c " + shQuote("export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin; $cmd")
       val (code, out) = NhScripts.suRaw(wrapped)
       val trimmed = out.trim()
       val clipped = if (trimmed.length > 4000) {
@@ -286,7 +286,7 @@ class AgentToolExecutor(
       if (!ChrootManager.isMounted()) return err("Kali chroot 未挂载")
       val bb = busybox()
       val (code, out) = NhScripts.suRaw(
-        "$bb chroot ${ChrootManager.CHROOT} /bin/sh -lc " + shQuote(command)
+        "$bb chroot ${ChrootManager.CHROOT} /bin/sh -c " + shQuote("export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin; $command")
       )
       "{\"exit_code\":$code,\"tool\":\"$id\",\"command\":\"${esc(command.take(300))}\"," +
         "\"output\":\"${esc(out.trim().take(3000))}\"}"
@@ -661,7 +661,7 @@ class AgentToolExecutor(
       val dest = "/sdcard/kali-backup-" + System.currentTimeMillis() / 1000 + ".tar.xz"
       val bb = busybox()
       val shellCmd = "tar -cJpf $dest --exclude=./proc --exclude=./sys --exclude=./dev . 2>&1"
-      val (code, out) = NhScripts.suRaw("$bb chroot ${ChrootManager.CHROOT} /bin/sh -lc " + shQuote(shellCmd))
+      val (code, out) = NhScripts.suRaw(chrootCmd(shellCmd))
       org.json.JSONObject()
         .put("success", code == 0)
         .put("path", dest)
@@ -689,14 +689,13 @@ class AgentToolExecutor(
       val limit = a.optInt("limit", 20).coerceIn(1, 100)
       val shellCmd = "ps -eo pid,user,pcpu,pmem,comm --sort=-pcpu | head -n $limit"
       val (_, out) = NhScripts.suRaw(
-        "${busybox()} chroot ${ChrootManager.CHROOT} /bin/sh -lc " + shQuote(shellCmd))
+        chrootCmd(shellCmd))
       org.json.JSONObject().put("output", out.trim().take(4000)).toString()
     }
 
     "net_connections" -> {
       val (_, out) = NhScripts.suRaw(
-        "${busybox()} chroot ${ChrootManager.CHROOT} /bin/sh -lc " +
-          shQuote("ss -tunap 2>/dev/null || netstat -tunap 2>/dev/null"))
+        chrootCmd("ss -tunap 2>/dev/null || netstat -tunap 2>/dev/null"))
       org.json.JSONObject().put("output", out.trim().take(4000)).toString()
     }
 
@@ -909,8 +908,7 @@ class AgentToolExecutor(
       val mode = a.optString("mode", "644").trim()
       if (path.isEmpty()) return err("缺少 path")
       val (code, out) = NhScripts.suRaw(
-        "${busybox()} chroot ${ChrootManager.CHROOT} /bin/sh -lc " +
-          shQuote("chmod $mode " + shQuote(path)))
+        chrootCmd("chmod $mode " + shQuote(path)))
       org.json.JSONObject().put("success", code == 0).put("output", out.trim().take(200)).toString()
     }
 
@@ -1011,6 +1009,17 @@ class AgentToolExecutor(
 
   /** shell 单引号转义喵 */
   private fun shQuote(s: String): String = "'" + s.replace("'", "'\\''") + "'"
+
+  /**
+   * 在 chroot 里干净执行命令喵。
+   * sh -lc 是 login shell，会 source /etc/profile —— 本机 Kali 的 profile
+   * 在 PATH 就绪前调用 id / 用 [ 比较数字，冒出 id: not found 噪声喵。
+   * 改用 sh -c + 显式 export PATH，与 KaliServices / GraphicTools 一致喵。
+   */
+  private fun chrootCmd(cmd: String): String {
+    val withPath = "export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin; $cmd"
+    return "${busybox()} chroot ${ChrootManager.CHROOT} /bin/sh -c " + shQuote(withPath)
+  }
 
   /** JSON 字符串转义喵 */
   private fun esc(s: String): String = buildString {
