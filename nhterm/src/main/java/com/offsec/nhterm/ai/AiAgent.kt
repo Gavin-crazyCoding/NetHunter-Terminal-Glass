@@ -169,7 +169,10 @@ class AiAgent(
 
   /** 清空对话喵 */
   fun reset() {
-    while (history.length() > 0) history.remove(0)
+    // 关键喵：必须整体换一个新数组，不能原地 remove(0) 清空 ——
+    // 旧数组同时还被 AiSessionStore 的缓存引用着（就是上一个会话的历史），
+    // 原地清空会把上一个会话的缓存一起清掉，切回去就只剩空白喵。
+    history = JSONArray()
     onHistoryChanged?.invoke(history)
   }
 

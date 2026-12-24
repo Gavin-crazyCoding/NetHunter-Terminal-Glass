@@ -51,6 +51,19 @@ class AiAssistantOverlay(private val context: Context) {
   private lateinit var input: EditText
   private lateinit var statusLine: TextView
 
+  /** 面板内的历史列表区（与对话区互斥显示）喵 */
+  private var historyScroll: ScrollView? = null
+  private var historyBox: LinearLayout? = null
+  private var inputRowView: View? = null
+  private var historyButton: TextView? = null
+  private var historyVisible = false
+
+  /** 输入法高度（屏幕坐标，悬浮窗模式下用来把面板顶到键盘上方）喵 */
+  private var imeHeightAbs = 0
+
+  /** 导航栏高度（屏幕坐标）喵 */
+  private var navHeightAbs = 0
+
   private var agent: AiAgent? = null
   private var executor: AgentToolExecutor? = null
 
@@ -110,12 +123,6 @@ class AiAssistantOverlay(private val context: Context) {
 
   /** 由宿主注入：当前 Activity —— 对话框必须用 Activity Context，否则 BadTokenException 喵 */
   var activityProvider: (() -> android.app.Activity?)? = null
-
-  /**
-   * 安全拿到对话框用的 Context 喵。
-   * Overlay 自身持有的是 Application Context，不能直接弹窗喵。
-   */
-  private fun dialogContext(): android.app.Activity? = activityProvider?.invoke()
 
   // ==================== 悬浮球喵 ====================
 
@@ -266,8 +273,10 @@ class AiAssistantOverlay(private val context: Context) {
       setTypeface(typeface, android.graphics.Typeface.BOLD)
       layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
     })
-    // 会话按钮：点开会话列表喵
-    header.addView(iconButton("对话") { showSessionList() })
+    // 历史按钮：点开在面板内显示会话列表喵
+    val hb = iconButton("历史对话") { toggleHistory() }
+    historyButton = hb
+    header.addView(hb)
     // 新建喵
     header.addView(iconButton("新对话") { newChat() })
     // 设置喵
@@ -291,6 +300,18 @@ class AiAssistantOverlay(private val context: Context) {
       setPadding(0, dp(AiDesign.SPACE_SM), 0, dp(AiDesign.SPACE_TIGHT))
     }
     root.addView(statusLine)
+
+    // ---- 历史列表区（与对话区互斥显示）喵 ----
+    historyVisible = false
+    historyBox = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+    historyScroll = ScrollView(context).apply {
+      addView(historyBox)
+      layoutParams = LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+      isFillViewport = true
+      visibility = View.GONE
+    }
+    root.addView(historyScroll)
 
     // ---- 对话区喵 ----
     chatBox = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
@@ -348,6 +369,7 @@ class AiAssistantOverlay(private val context: Context) {
     sendButton = iconButton("发送") { sendCurrent() }
     inputRow.addView(sendButton)
     root.addView(inputRow)
+    inputRowView = inputRow
 
     val lp = android.view.WindowManager.LayoutParams(
       android.view.WindowManager.LayoutParams.MATCH_PARENT,
@@ -364,6 +386,11 @@ class AiAssistantOverlay(private val context: Context) {
       y = dp(12)
       x = dp(8)
       width = context.resources.displayMetrics.widthPixels - dp(16)
+      // 关键喵：默认 fitTypes 含 IME，系统会把窗口"夹"在键盘上方但 View 仍按请求高度排版，
+      // 结果输入框被顶到键盘后面；这里关掉系统自动 fit，改由我们自己监听 ime inset 抬高喵
+      if (android.os.Build.VERSION.SDK_INT >= 30) {
+        fitInsetsTypes = 0
+      }
     }
 
     // 优先用 WindowManager（真正的悬浮，可跨页面）喵；
@@ -408,6 +435,8 @@ class AiAssistantOverlay(private val context: Context) {
       }
     } else if (attached) {
       diagPanel("panel attached as overlay window")
+      // 悬浮窗不归 Activity 管，键盘弹出不会自动让位，需要自己避让喵
+      installImeAwareness(root, panelH)
     }
     // 只有真正挂上去了才隐藏球喵（挂失败还要靠球重试）喵
     val mounted = attached || panelHost != null
@@ -485,6 +514,91 @@ class AiAssistantOverlay(private val context: Context) {
     }
   }
 
+  /**
+   * 输入法避让喵。
+   * 悬浮窗（TYPE_APPLICATION_OVERLAY）不随 Activity 的 adjustResize 变化，
+   * 键盘弹出后输入框会被压在键盘下面；这里监听 IME 高度，
+   * 把面板整体抬到键盘上方，同时压缩面板高度避免顶出屏幕喵。
+   */
+  private fun installImeAwareness(root: View, baseHeight: Int) {
+    imeHeightAbs = 0
+    navHeightAbs = 0
+    if (android.os.Build.VERSION.SDK_INT >= 30) {
+      root.setOnApplyWindowInsetsListener { _, insets ->
+        val bars = insets.getInsets(android.view.WindowInsets.Type.systemBars())
+        val imeVisible = insets.isVisible(android.view.WindowInsets.Type.ime())
+        val imeRel = insets.getInsets(android.view.WindowInsets.Type.ime()).bottom
+        applyImeShift(root, baseHeight, bars.bottom, imeRel, imeVisible)
+        insets
+      }
+      root.requestApplyInsets()
+    } else {
+      // 老系统没有 WindowInsets.Type.ime()，退回量可见区域喵
+      root.viewTreeObserver.addOnGlobalLayoutListener {
+        val r = android.graphics.Rect()
+        root.getWindowVisibleDisplayFrame(r)
+        val lp = root.layoutParams as? android.view.WindowManager.LayoutParams
+          ?: return@addOnGlobalLayoutListener
+        val screenH = context.resources.displayMetrics.heightPixels
+        val rel = lp.height - r.bottom
+        val visible = rel > screenH * 0.15
+        applyImeShift(root, baseHeight, 0, if (visible) rel else 0, visible)
+      }
+    }
+  }
+
+  /**
+   * 按底部遮挡（输入法 / 导航栏）高度调整悬浮面板的位置与高度喵。
+   *
+   * 关键喵：WindowInsets 给的 bottom 是「相对当前窗口」的遮挡量，
+   * 面板一往上挪它就变小甚至归零，直接拿来当偏移量会和系统互相追着改，
+   * 表现就是面板来回抖或者只抬一点点喵。
+   * 所以这里用「当前 y + 相对遮挡量」换算成屏幕坐标下的真实高度存起来，
+   * 窗口挪开后相对量归零也不会把存的值冲掉喵。
+   */
+  private fun applyImeShift(
+    root: View,
+    baseHeight: Int,
+    barsRel: Int,
+    imeRel: Int,
+    imeVisible: Boolean,
+  ) {
+    if (panelView !== root) return
+    val lp = root.layoutParams as? android.view.WindowManager.LayoutParams ?: return
+    if (barsRel > 0) navHeightAbs = lp.y + barsRel
+    if (imeVisible) {
+      if (imeRel > 0) imeHeightAbs = lp.y + imeRel
+    } else {
+      imeHeightAbs = 0
+    }
+    val bottomOcclude = maxOf(imeHeightAbs, navHeightAbs)
+    val bottomGap = dp(12)
+    val screenH = if (android.os.Build.VERSION.SDK_INT >= 30) {
+      wm.maximumWindowMetrics.bounds.height()
+    } else {
+      context.resources.displayMetrics.heightPixels
+    }
+    val targetY = bottomGap + bottomOcclude
+    // 面板顶到键盘 / 导航栏上方，同时压缩高度，避免顶部被状态栏裁掉喵
+    val maxH = (screenH - bottomOcclude - bottomGap - statusBarHeightPx() - dp(24))
+      .coerceAtLeast(dp(240))
+    val targetH = maxH.coerceAtMost(baseHeight)
+    if (lp.y == targetY && lp.height == targetH) return
+    lp.y = targetY
+    lp.height = targetH
+    runCatching { wm.updateViewLayout(root, lp) }
+    // 面板被压矮后把对话滚到底，保证最新消息还在视线内喵
+    if (imeHeightAbs > 0 && ::chatScroll.isInitialized) {
+      chatScroll.post { scrollToBottom() }
+    }
+  }
+
+  /** 状态栏高度喵（悬浮窗自身拿不到 top inset，直接量系统资源）喵 */
+  private fun statusBarHeightPx(): Int = runCatching {
+    val id = context.resources.getIdentifier("status_bar_height", "dimen", "android")
+    if (id > 0) context.resources.getDimensionPixelSize(id) else dp(28)
+  }.getOrDefault(dp(28))
+
   /** 请求进行中重开面板：只还原界面，不打断正在进行的一轮喵 */
   private fun reopenWhileBusy() {
     ensureAgent()
@@ -561,6 +675,13 @@ class AiAssistantOverlay(private val context: Context) {
     }
     panelView = null
     isOpen = false
+    imeHeightAbs = 0
+    navHeightAbs = 0
+    historyVisible = false
+    historyScroll = null
+    historyBox = null
+    inputRowView = null
+    historyButton = null
     // 面板收起后把球放回来喵（仅当用户没关掉悬浮球开关）喵
     runCatching {
       if (AiConfig.bubbleEnabled(context)) ensureBall()
@@ -647,6 +768,7 @@ class AiAssistantOverlay(private val context: Context) {
 
   /** 新建会话喵 */
   private fun newChat(silent: Boolean = false) {
+    if (historyVisible) closeHistory()
     if (busy) {
       agent?.cancel()
       cancelRequested = false
@@ -666,51 +788,149 @@ class AiAssistantOverlay(private val context: Context) {
     }
   }
 
-  /** 显示会话列表对话框喵 */
-  private fun showSessionList() {
-    val sessions = AiSessionStore.list(context)
-    val labels = sessions.map {
-      val t = it["title"]?.toString() ?: "会话"
-      val n = it["messages"]?.toString() ?: "0"
-      "$t  ($n)"
-    }.toTypedArray()
+  // ==================== 面板内历史列表喵 ====================
 
-    val act = dialogContext() ?: return
-    val builder = android.app.AlertDialog.Builder(act)
-      .setTitle("对话列表")
-    if (labels.isEmpty()) {
-      builder.setMessage("还没有对话喵")
-    } else {
-      builder.setItems(labels) { _, which ->
-        loadSession(sessions[which]["id"]?.toString() ?: "")
-      }
-    }
-    builder.setNeutralButton("重命名当前对话") { _, _ -> renameCurrent() }
-    builder.setNegativeButton("删除当前对话") { _, _ -> deleteCurrent() }
-    builder.setPositiveButton("关闭", null)
-    builder.show()
+  /** 在面板内切换历史列表 / 对话区喵 */
+  private fun toggleHistory() {
+    if (historyVisible) closeHistory() else openHistory()
   }
 
-  /** 重命名当前会话喵 */
-  private fun renameCurrent() {
-    if (currentSessionId.isBlank()) return
-    val et = android.widget.EditText(context).apply {
+  private fun openHistory() {
+    val scroll = historyScroll ?: return
+    historyVisible = true
+    historyButton?.text = "返回"
+    chatScroll.visibility = View.GONE
+    inputRowView?.visibility = View.GONE
+    scroll.visibility = View.VISIBLE
+    renderSessionList()
+  }
+
+  private fun closeHistory() {
+    historyVisible = false
+    historyButton?.text = "历史对话"
+    historyScroll?.visibility = View.GONE
+    if (::chatScroll.isInitialized) chatScroll.visibility = View.VISIBLE
+    inputRowView?.visibility = View.VISIBLE
+  }
+
+  /** 画会话列表（直接画进面板，不再弹 Activity 对话框，避免被悬浮窗压住）喵 */
+  private fun renderSessionList() {
+    val box = historyBox ?: return
+    box.removeAllViews()
+
+    box.addView(TextView(context).apply {
+      text = "对话历史"
+      textSize = 13f
+      setTextColor(historyTextColor(false))
+      setPadding(dp(AiDesign.SPACE_SM), dp(AiDesign.SPACE_SM), dp(AiDesign.SPACE_SM), dp(AiDesign.SPACE_TIGHT))
+    })
+
+    val sessions = AiSessionStore.list(context)
+    if (sessions.isEmpty()) {
+      box.addView(TextView(context).apply {
+        text = "还没有对话喵"
+        textSize = 14f
+        setTextColor(historyTextColor(false))
+        setPadding(dp(AiDesign.SPACE_SM), dp(AiDesign.SPACE_SM), dp(AiDesign.SPACE_SM), dp(AiDesign.SPACE_SM))
+      })
+    } else {
+      sessions.forEach { s ->
+        val id = s["id"]?.toString().orEmpty()
+        val title = s["title"]?.toString() ?: "会话"
+        val count = s["messages"]?.toString() ?: "0"
+        box.addView(sessionRow(title, count, id == currentSessionId) {
+          if (id.isNotBlank()) loadSession(id)
+          closeHistory()
+        })
+      }
+    }
+
+    // 当前会话操作：重命名 / 删除喵
+    if (currentSessionId.isNotBlank()) {
+      val actions = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        setPadding(dp(AiDesign.SPACE_SM), dp(AiDesign.SPACE_SM), dp(AiDesign.SPACE_SM), dp(AiDesign.SPACE_SM))
+      }
+      actions.addView(iconButton("重命名当前对话") { showRenameEditor() })
+      actions.addView(iconButton("删除当前对话") { deleteCurrent() })
+      box.addView(actions)
+    }
+  }
+
+  /** 会话列表里的一行喵 */
+  private fun sessionRow(title: String, count: String, isCurrent: Boolean, onClick: () -> Unit): View {
+    val glass = com.offsec.nhterm.tools.ThemeManager.let {
+      it.init(context); it.isGlass()
+    }
+    return TextView(context).apply {
+      text = (if (isCurrent) "● " else "") + "$title  ($count)"
+      textSize = 15f
+      gravity = Gravity.CENTER_VERTICAL
+      setTextColor(historyTextColor(true))
+      if (glass) {
+        background = androidx.core.content.ContextCompat.getDrawable(
+          context, com.offsec.nhterm.R.drawable.bg_chip_unselected)
+        setPadding(dp(12), dp(10), dp(12), dp(10))
+      } else {
+        setPadding(dp(AiDesign.SPACE_SM), dp(AiDesign.SPACE_MD), dp(AiDesign.SPACE_SM), dp(AiDesign.SPACE_MD))
+      }
+      isClickable = true
+      setOnClickListener { onClick() }
+      JellyTouch.attach(this, 0.9f)
+      layoutParams = LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+      ).apply {
+        setMargins(dp(4), dp(2), dp(4), dp(2))
+      }
+    }
+  }
+
+  /** 面板内重命名当前会话：标题下方插一行输入框 + 保存喵 */
+  private fun showRenameEditor() {
+    val box = historyBox ?: return
+    box.findViewWithTag<View>("rename_editor")?.let { box.removeView(it) }
+
+    val row = LinearLayout(context).apply {
+      orientation = LinearLayout.HORIZONTAL
+      gravity = Gravity.CENTER_VERTICAL
+      tag = "rename_editor"
+      setPadding(dp(AiDesign.SPACE_SM), dp(AiDesign.SPACE_SM), dp(AiDesign.SPACE_SM), dp(AiDesign.SPACE_TIGHT))
+    }
+    val et = EditText(context).apply {
       setText(currentTitle)
       setSingleLine(true)
+      textSize = 14f
+      setTextColor(historyTextColor(true))
+      setHintTextColor(historyTextColor(false))
+      layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
     }
-    val act = dialogContext() ?: return
-    android.app.AlertDialog.Builder(act)
-      .setTitle("重命名对话")
-      .setView(et)
-      .setPositiveButton("保存") { _, _ ->
-        val name = et.text?.toString()?.trim().orEmpty()
-        if (name.isNotBlank() && currentSessionId.isNotBlank()) {
-          AiSessionStore.rename(context, currentSessionId, name)
-          currentTitle = name
-        }
+    row.addView(et)
+    row.addView(iconButton("保存") {
+      val name = et.text?.toString()?.trim().orEmpty()
+      if (name.isNotBlank() && currentSessionId.isNotBlank()) {
+        AiSessionStore.rename(context, currentSessionId, name)
+        currentTitle = name
+        renderSessionList()
       }
-      .setNegativeButton("取消", null)
-      .show()
+    })
+    box.addView(row, 1)
+    et.requestFocus()
+  }
+
+  /** 历史列表文字颜色喵 */
+  private fun historyTextColor(primary: Boolean): Int {
+    val glass = com.offsec.nhterm.tools.ThemeManager.let {
+      it.init(context); it.isGlass()
+    }
+    return if (glass) {
+      androidx.core.content.ContextCompat.getColor(
+        context,
+        if (primary) com.offsec.nhterm.R.color.glass_on_surface
+        else com.offsec.nhterm.R.color.glass_on_surface_muted,
+      )
+    } else {
+      if (primary) Color.WHITE else Color.parseColor(AiDesign.TEXT_SECOND)
+    }
   }
 
   /** 删除当前会话喵 */
@@ -719,6 +939,7 @@ class AiAssistantOverlay(private val context: Context) {
     AiSessionStore.delete(context, currentSessionId)
     val next = AiSessionStore.currentId(context)
     if (next.isNotBlank()) loadSession(next) else newChat(silent = true)
+    if (historyVisible) renderSessionList()
   }
 
   /** 确保 agent 已创建并接好保存回调喵 */

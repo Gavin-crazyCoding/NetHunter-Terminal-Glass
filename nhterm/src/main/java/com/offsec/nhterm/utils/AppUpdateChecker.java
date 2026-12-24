@@ -15,7 +15,7 @@ import java.net.URL;
 
 public class AppUpdateChecker {
     private static final String TAG = "AppUpdateChecker";
-    private static final String UPDATE_CHECK_URL = "https://xheishou.com/update/latest_version_nhterm.json";
+    private static final String UPDATE_CHECK_URL = "https://xheishou.com/update/xheishou-download/update/latest_version_nhterm.json";
 
     public static boolean hasNetworkPermission(Context context) {
         return context.checkCallingOrSelfPermission(android.Manifest.permission.INTERNET) ==

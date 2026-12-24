@@ -41,7 +41,7 @@ object RemoteUpdater {
   private const val API = "https://api.github.com/repos/$OWNER/$REPO/releases/latest"
 
   /** 备用：走官网镜像（防 API 限频）喵 */
-  private const val MIRROR = "https://xheishou.com/update/latest_version_nhterm.json"
+  private const val MIRROR = "https://xheishou.com/update/xheishou-download/update/latest_version_nhterm.json"
 
   private val executor = Executors.newSingleThreadExecutor()
   private val main = Handler(Looper.getMainLooper())
