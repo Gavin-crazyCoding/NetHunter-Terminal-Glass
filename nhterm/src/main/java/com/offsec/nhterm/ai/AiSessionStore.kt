@@ -42,7 +42,7 @@ object AiSessionStore {
    * 每次大改 system prompt 就 +1 —— 旧会话会被自动清空，
    * 避免模型还在按老提示词瞎编喵。
    */
-  const val PROMPT_VERSION = 2
+  const val PROMPT_VERSION = 3
 
   /** 历史内存缓存（id -> 历史），最多留几个喵 */
   private val cache = object : LinkedHashMap<String, JSONArray>(4, 0.75f, true) {
