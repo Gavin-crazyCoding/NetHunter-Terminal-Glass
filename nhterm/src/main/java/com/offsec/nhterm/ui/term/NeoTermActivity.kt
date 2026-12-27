@@ -627,7 +627,56 @@ class NeoTermActivity : AppCompatActivity(), ServiceConnection, SharedPreference
    *      这块告诉系统「这里请交给 App 处理」，等于给侧滑开了一扇门喵；
    *   3. 0~200dp 是安卓允许的最大 exclusion 高度，正好覆盖工具栏喵。
    */
+  // ==================== 双击屏幕快捷命令菜单喵 ====================
+
+  private var quickCmdOverlay: com.offsec.nhterm.tools.QuickCommandOverlay? = null
+  private var lastTapTime = 0L
+  private var lastTapX = 0f
+  private var lastTapY = 0f
+
+  /** 把命令直接输入当前终端会话并执行（带换行）喵 */
+  private fun sendQuickCommandToTerminal(cmd: String) {
+    val tab = tabSwitcher.selectedTab as? TermTab
+    val session = tab?.termData?.termSession
+    if (session != null) {
+      runCatching {
+        val bytes = (cmd + "\n").toByteArray(Charsets.UTF_8)
+        session.write(bytes, 0, bytes.size)
+        tab.termData.termView?.requestFocus()
+      }.onFailure {
+        android.widget.Toast.makeText(this, "命令输入失败: ${it.message}", android.widget.Toast.LENGTH_SHORT).show()
+      }
+    } else {
+      // 当前不是终端会话 → 提示并新建一个 Kali 会话执行喵
+      android.widget.Toast.makeText(this, "当前不是终端会话，请先切到终端标签", android.widget.Toast.LENGTH_SHORT).show()
+    }
+  }
+
+  /** 检测双击（间隔 < 300ms，位移 < 36px，且不在工具栏区域）喵 */
+  private fun trackDoubleTap(ev: MotionEvent) {
+    if (ev.actionMasked != MotionEvent.ACTION_DOWN) return
+    val now = android.os.SystemClock.uptimeMillis()
+    val dx = ev.x - lastTapX
+    val dy = ev.y - lastTapY
+    val dist2 = dx * dx + dy * dy
+    val isDouble = (now - lastTapTime) < 300L && dist2 < 36f * 36f &&
+      !(toolbar.visibility == View.VISIBLE && ev.y <= toolbar.height + 16f)
+    lastTapTime = now
+    lastTapX = ev.x
+    lastTapY = ev.y
+    if (isDouble) {
+      lastTapTime = 0L
+      if (quickCmdOverlay == null) {
+        quickCmdOverlay = com.offsec.nhterm.tools.QuickCommandOverlay(this) { cmd ->
+          sendQuickCommandToTerminal(cmd)
+        }
+      }
+      quickCmdOverlay?.toggle()
+    }
+  }
+
   override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+    runCatching { trackDoubleTap(ev) }
     val density = resources.displayMetrics.density
     val toolbarPx = if (toolbar.visibility == View.VISIBLE && toolbar.height > 0) {
       toolbar.height.toFloat()
@@ -1016,6 +1065,7 @@ class NeoTermActivity : AppCompatActivity(), ServiceConnection, SharedPreference
   }
 
   override fun onPause() {
+    quickCmdOverlay?.dismiss()
     super.onPause()
     com.offsec.nhterm.ai.AiOverlayHost.unbind(this)
     val tab = tabSwitcher.selectedTab as NeoTab?
