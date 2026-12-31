@@ -2,6 +2,24 @@
 
 > 记录本 Fork 相对上游 NetHunter Terminal 的增强喵。
 
+## v2026.7.18
+
+### 修复：Kali chroot 备份失败
+
+- `chrootmgr` 不再 `unset MNT` 抹掉 `bootkali_env` 算好的路径，读不到官方 prefs 时兜底到 `$NHSYSTEM_PATH/kali-arm64` 喵
+- 修复 `cat: .../com.offsec.nhterm.xml: No such file or directory` 与 `The $MNT variable is not defined` 导致备份失败的问题喵
+- 同时兼容本 App 的 `com.offsec.nhterm_preferences.xml` 喵
+- 脚本内部 `chrootmgr`/`killkali` 自调用改为绝对路径喵
+- `NhScripts.ensure()` 升级后自动刷新内容变化的脚本，旧安装包无需清数据喵
+
+## v2026.7.17
+
+- 内置 AI Agent 默认系统提示词更新；`PROMPT_VERSION` 升至 3 自动清理旧会话
+
+## v2026.7.16
+
+- 面板内「历史对话」列表、输入法/导航栏高度适配、`AiAgent.reset()` 会话缓存修复、更新镜像地址
+
 ## v2026.7.15
 
 ### 优化：MCP 错误处理符合规范
