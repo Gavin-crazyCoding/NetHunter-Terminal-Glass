@@ -8,8 +8,9 @@ SCRIPT_PATH=$(readlink -f $0)
 #### DEFINE GLOBAL VARIABLES ####
 #################################
 
-## unset the $MNT variables first.
-unset MNT
+## bootkali_env 已经算好 MNT（kalifs 软链或 kali-arm64），保留它作为兜底喵。
+## 只有 -p 显式指定时才覆盖，避免读不到官方 prefs 时备份失败喵。
+DEFAULT_MNT="$MNT"
 
 ## Define the fixed nhsystem path
 [ ! -d $NHSYSTEM_PATH ] && mkdir -p $NHSYSTEM_PATH
@@ -115,9 +116,16 @@ if [ -z "$COMMAND" ]; then
 fi
 
 if [ -z "$MNT" ]; then
-    ## find the chroot path according to the nethunter app preference.
+    ## 优先读官方 nethunter prefs，其次读本 App 的 prefs，最后兜底到 bootkali_env 的路径喵
     set -- ${COMMAND[@]}
-    MNT=`cat /data/data/$APP_PGK_NAME/shared_prefs/$APP_PGK_NAME.xml | grep "\"chroot_path\"" | $BUSYBOX sed "s/^.*\"chroot_path\">\(.*\)<\/string>/\1/g"`
+    for PREFS_FILE in "/data/data/$APP_PGK_NAME/shared_prefs/$APP_PGK_NAME.xml" \
+                      "/data/data/$APP_PGK_NAME/shared_prefs/${APP_PGK_NAME}_preferences.xml"; do
+        [ -f "$PREFS_FILE" ] || continue
+        MNT=`cat "$PREFS_FILE" 2>/dev/null | grep "\"chroot_path\"" | $BUSYBOX sed "s/^.*\"chroot_path\">\(.*\)<\/string>/\1/g"`
+        [ -n "$MNT" ] && break
+    done
+    [ -z "$MNT" ] && MNT="$DEFAULT_MNT"
+    [ -z "$MNT" ] && MNT="$NHSYSTEM_PATH/kali-arm64"
     if [ -z "$MNT" -a ! "$COMMAND" = "findchroot"  ]; then
         bklog "[-] The \$MNT variable is not defined, please run nethunter app first."
         exit 2
@@ -208,9 +216,9 @@ if [ ! $# -eq 0 ]; then
                     [ ! -d $1 ] && bklog "[-] $1 not found, please check again." && exit 1;
                     ## [ -e $2 ] && bklog "[-] Found existing $2, please rename it first." && exit 1;
                     TARGET_DIR=`echo "$1" | $BUSYBOX sed "s/\(\/\+\)$//g" | $BUSYBOX awk -F/ '{print $NF}'`
-                    if chrootmgr -c "status"; then
+                    if "$SCRIPT_PATH" -c "status"; then
                         bklog "[!] Chroot is mounted! Running killkali to make sure no kali service or process is being run."
-                        if ! killkali; then
+                        if ! "${SCRIPT_PATH%/*}/killkali"; then
                             bklog "[-] Aborted! killkali failed to unmount or kill all the fs. Please check.."
                             exit 1
                         fi
@@ -336,7 +344,7 @@ if [ ! $# -eq 0 ]; then
             case $# in
                 1)
                     [ ! -d $MNT ] && bklog "[-] \"$MNT\" directory not existed! Please check again first!" && exit 1
-                    killkali
+                    "${SCRIPT_PATH%/*}/killkali"
                     [ $? -eq 1 ] && bklog "[-] Failed to umount the chroot environment..Aborted." && exit 1
                     bklog "[!] Removing $MNT now....It may take a while, be patient."
                     $BUSYBOX find $MNT -type l -exec rm -rf {} \;

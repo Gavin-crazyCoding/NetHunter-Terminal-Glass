@@ -37,11 +37,12 @@ object NhScripts {
     )
     names.forEach { name ->
       val out = File(dir, name)
-      if (out.exists() && out.length() > 0) return@forEach
+      val assetBytes = runCatching { context.assets.open("$DIR/$name").use { it.readBytes() } }.getOrNull()
+        ?: return@forEach
+      // 升级后必须刷新已释放脚本：旧版 chrootmgr 硬读官方 prefs 导致备份失败喵
+      if (out.exists() && out.readBytes().contentEquals(assetBytes)) return@forEach
       runCatching {
-        context.assets.open("$DIR/$name").use { input ->
-          out.outputStream().use { input.copyTo(it) }
-        }
+        out.outputStream().use { it.write(assetBytes) }
       }
     }
     // 补执行位喵
