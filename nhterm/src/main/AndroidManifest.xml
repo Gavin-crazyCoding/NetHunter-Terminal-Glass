@@ -348,6 +348,11 @@
           android:name="android.support.FILE_PROVIDER_PATHS"
           android:resource="@xml/filepaths" />
   </provider>
+  <activity
+    android:name=".tools.KaliSetupActivity"
+    android:exported="false"
+    android:label="Kali 新手初始化" />
+
   <!-- MCP 服务：把终端全部能力通过标准 MCP 协议暴露给外部应用喵 -->
   <service
     android:name=".mcp.McpService"

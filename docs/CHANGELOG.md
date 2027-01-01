@@ -2,6 +2,16 @@
 
 > 记录本 Fork 相对上游 NetHunter Terminal 的增强喵。
 
+## v2026.7.19
+
+### 新增：Kali 新手初始化中心
+
+- 图形界面一键完成新手初始化：换 APT 源（中科大/清华/阿里云/官方）、默认工作目录 cd ~、基础工具、Node.js+npm（淘宝源）、Claude Code 国内环境变量（ANTHROPIC_BASE_URL/AUTH_TOKEN/MODEL）
+- 每个 Agent 独立勾选，默认不勾：Claude Code / Codex CLI / Gemini CLI / OpenCode / Claude Code Router，可只装需要的那个
+- 按钮改为「执行选中的项目」，只跑勾选项；日志实时输出；所有 Agent 安装命令可点击复制
+- Kali 终端启动脚本强制 cd /root，默认工作目录不再停在 /
+- 新增入口：NetHunter 中心 → ✨ Kali 新手初始化
+
 ## v2026.7.18
 
 ### 修复：Kali chroot 备份失败

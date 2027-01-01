@@ -95,8 +95,8 @@ object KaliSession {
       "export LANG=en_US.UTF-8",
       "export SHELL=/bin/bash",
       "",
-      "# 进 chroot 再起 login shell —— su -l root 会把 HOME/PWD 摆成 /root 喵",
-      "exec \"\$BB\" chroot \"\$CHROOT\" /bin/su -l root \"\$@\"",
+      "# 进 chroot 后强制 cd /root（默认工作目录不能是 /），再起 login shell 喵",
+      "exec \"\$BB\" chroot \"\$CHROOT\" /bin/su -l root -c 'cd /root && exec /bin/bash -l' \"\$@\"",
       "",
     )
     return lines.joinToString("\n")

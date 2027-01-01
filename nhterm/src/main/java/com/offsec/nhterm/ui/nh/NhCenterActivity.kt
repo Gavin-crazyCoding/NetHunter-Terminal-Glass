@@ -112,6 +112,9 @@ class NhCenterActivity : AppCompatActivity() {
           putExtra(NhChrootActivity.EXTRA_TAB, NhChrootActivity.TAB_BACKUP)
         })
       },
+      Item("Kali 新手初始化", "换源 / 装 Node+npm / 淘宝源 / Agent / Claude Code 环境", "✨") {
+        startActivity(Intent(this, com.offsec.nhterm.tools.KaliSetupActivity::class.java))
+      },
     ))
 
     // 2) 服务与命令喵
