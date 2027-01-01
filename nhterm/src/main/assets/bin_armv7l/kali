@@ -119,5 +119,7 @@ export YOU_KNOW_WHAT=THIS_IS_KALI_LINUX_NETHUNTER_FROM_JAVA_BINKY
 ## SU2 expands to "su -c" (without quotes), so an unquoted expansion
 ## would make su treat the whole command string as a USER name:
 ##   Error: Unknown user: /system/bin/chroot ... /bin/su
-$SU2 "/system/bin/chroot /data/local/nhsystem/kalifs /bin/su"
+## Kali 默认 shell 是 ZSH，而且 /bin/su 不带 -l 时工作目录会落在 / 喵。
+## 进 chroot 后先用 su 切 root 并 cd /root，再 exec zsh login shell（没有 zsh 才退回 bash）喵。
+$SU2 "/system/bin/chroot /data/local/nhsystem/kalifs /bin/su -c 'cd /root && if [ -x /usr/bin/zsh ]; then exec /usr/bin/zsh -l; else exec /bin/bash -l; fi'"
 

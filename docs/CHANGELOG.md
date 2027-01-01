@@ -2,6 +2,15 @@
 
 > 记录本 Fork 相对上游 NetHunter Terminal 的增强喵。
 
+## v2026.7.20
+
+### 修复：适配 Kali 默认 ZSH
+
+- 终端启动 wrapper 不再强制 `/bin/bash`，改为优先用 Kali 默认 ZSH（`su -l root` 自动 cd /root），zsh 不存在时才退回 bash 喵
+- `KaliSetupManager` 的 `cd ~` 与 Claude Code 环境变量同时写入 `~/.zshrc` 与 `~/.bashrc`，ZSH 下也生效喵
+- 修复初始化报 `/bin/bash: /data/local/tmp/.nhterm_setup_cmd.sh: No such file or directory`：临时脚本改写进 chroot 自己的 `/tmp` 喵
+- 每个步骤改为按退出码判断成功/失败，失败不再误显示 ✓ 喵
+
 ## v2026.7.19
 
 ### 新增：Kali 新手初始化中心

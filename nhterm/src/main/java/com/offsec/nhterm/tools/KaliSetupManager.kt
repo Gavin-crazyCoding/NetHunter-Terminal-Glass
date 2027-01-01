@@ -51,10 +51,10 @@ object KaliSetupManager {
 
   val STEPS = listOf(
     Step("apt", "更换 APT 源", "把 /etc/apt/sources.list 换成选中的国内镜像并 apt update"),
-    Step("cwd", "默认工作目录 cd ~", "进终端自动 cd /root，并在 ~/.bashrc 固化 PATH 与 HOME"),
+    Step("cwd", "默认工作目录 cd ~", "进终端自动 cd /root，并在 ~/.zshrc 与 ~/.bashrc 固化 PATH 与 HOME"),
     Step("base", "安装基础工具", "curl wget ca-certificates gnupg lsb-release nano vim htop unzip bash-completion"),
     Step("node", "安装 Node.js + npm", "通过 apt 安装 nodejs/npm，并把 npm 源换成淘宝镜像"),
-    Step("env", "配置 Claude Code 国内环境", "写入 ANTHROPIC_BASE_URL / ANTHROPIC_AUTH_TOKEN / ANTHROPIC_MODEL 到 ~/.bashrc"),
+    Step("env", "配置 Claude Code 国内环境", "写入 ANTHROPIC_BASE_URL / AUTH_TOKEN / MODEL 到 ~/.zshrc 与 ~/.bashrc"),
   )
 
   /** 单个可选安装的 Agent 喵（默认不勾选，由用户自行决定要不要装）喵 */
@@ -83,9 +83,11 @@ object KaliSetupManager {
   private fun chrootSh(cmd: String): String {
     val mnt = ChrootManager.CHROOT
     val script = "export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin; $cmd"
-    val tmp = "/data/local/tmp/.nhterm_setup_cmd.sh"
+    // 关键喵：脚本必须写进 chroot 自己的 /tmp（宿主路径 $mnt/tmp），
+    // 写 /data/local/tmp 在 chroot 里是看不到的，会报 No such file or directory 喵。
+    val hostTmp = "$mnt/tmp/.nhterm_setup_cmd.sh"
     val b64 = android.util.Base64.encodeToString(script.toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
-    return "printf '%s' $b64 | base64 -d > $tmp; chmod 755 $tmp; chroot $mnt /bin/bash $tmp"
+    return "printf '%s' $b64 | base64 -d > $hostTmp; chmod 755 $hostTmp; chroot $mnt /bin/bash /tmp/.nhterm_setup_cmd.sh"
   }
 
   /** shell 单引号安全转义喵 */
@@ -112,17 +114,34 @@ object KaliSetupManager {
       return Result(false, "Kali chroot 不存在，请先恢复 Kali 容器喵")
     }
 
+    var failed = false
+
+    fun runStep(title: String, cmd: String, okMsg: String, tailLimit: Int = 1500) {
+      log(title)
+      val (code, out) = NhScripts.suRaw(chrootSh(cmd))
+      val t = out.trim()
+      if (t.isNotBlank()) log(t.takeLast(tailLimit))
+      if (code == 0) {
+        log("✓ $okMsg")
+      } else {
+        log("✗ 失败（exit=$code）")
+        failed = true
+      }
+    }
+
     // 1) 换 apt 源喵
     if ("apt" in selected) {
-      log("▶ 更换 APT 源：${aptSource.label}")
       val write = "printf '%s' " + q(aptSource.sourcesList()) + " > /etc/apt/sources.list"
-      val r = suVal(chrootSh("$write && apt-get update -y"))
-      log(r.ifBlank { "✓ APT 源已更新" }.take(2000))
+      runStep(
+        "▶ 更换 APT 源：${aptSource.label}",
+        "$write && apt-get update -y",
+        "APT 源已更新",
+        2000,
+      )
     }
 
     // 2) 默认工作目录 cd ~ + 基础环境喵
     if ("cwd" in selected) {
-      log("▶ 固化默认工作目录 /root 与基础环境")
       val snippet = buildString {
         appendLine("# >>> nhterm 初始化（自动生成）>>>")
         appendLine("export HOME=/root")
@@ -132,34 +151,44 @@ object KaliSetupManager {
         appendLine("cd /root 2>/dev/null || true")
         appendLine("# <<< nhterm 初始化 <<<")
       }
-      val cmd = "grep -q 'nhterm 初始化' /root/.bashrc 2>/dev/null || " +
-        "printf '%s' " + q(snippet) + " >> /root/.bashrc; " +
+      val cmd = "touch /root/.zshrc /root/.bashrc; " +
+        "for f in /root/.zshrc /root/.bashrc; do " +
+        "grep -q 'nhterm 初始化' \"\$f\" 2>/dev/null || " +
+        "printf '%s' " + q(snippet) + " >> \"\$f\"; " +
+        "done; " +
         "cd /root"
-      log(suVal(chrootSh(cmd)).take(1000))
-      log("✓ 以后每次进终端都会自动 cd /root")
+      runStep("▶ 固化默认工作目录 /root 与基础环境", cmd, "以后每次进终端（Kali 默认 ZSH）都会自动 cd /root", 1000)
     }
 
     // 3) 基础工具喵
     if ("base" in selected) {
-      log("▶ 安装基础工具（curl/wget/证书/编辑器…）")
       val pkgs = "curl wget ca-certificates gnupg lsb-release nano vim htop unzip bash-completion"
-      val r = suVal(chrootSh("DEBIAN_FRONTEND=noninteractive apt-get install -y $pkgs"))
-      log(r.takeLast(2000).ifBlank { "✓ 基础工具安装完成" })
+      runStep(
+        "▶ 安装基础工具（curl/wget/证书/编辑器…）",
+        "DEBIAN_FRONTEND=noninteractive apt-get install -y $pkgs",
+        "基础工具安装完成",
+        2000,
+      )
     }
 
     // 4) Node.js + npm + 换淘宝源喵
     if ("node" in selected) {
-      log("▶ 安装 Node.js + npm")
-      val r = suVal(chrootSh("DEBIAN_FRONTEND=noninteractive apt-get install -y nodejs npm"))
-      log(r.takeLast(1500).ifBlank { "✓ nodejs/npm 已安装" })
-      log("▶ 切换 npm 源：${npmSource.label}")
-      val r2 = suVal(chrootSh("npm config set registry ${npmSource.url} && npm config get registry"))
-      log(r2.ifBlank { npmSource.url })
+      runStep(
+        "▶ 安装 Node.js + npm",
+        "DEBIAN_FRONTEND=noninteractive apt-get install -y nodejs npm",
+        "nodejs / npm 已安装",
+        1500,
+      )
+      runStep(
+        "▶ 切换 npm 源：${npmSource.label}",
+        "npm config set registry ${npmSource.url} && npm config get registry",
+        "npm 源已切换为 ${npmSource.url}",
+        500,
+      )
     }
 
     // 5) Claude Code 国内环境变量喵
     if ("env" in selected) {
-      log("▶ 写入 Claude Code 国内环境变量")
       val base = anthropicBaseUrl.ifBlank { "https://pro.cowmc.net" }
       val token = anthropicToken.ifBlank { "YOUR_API_KEY" }
       val model = anthropicModel.ifBlank { "claude-sonnet-4-5" }
@@ -175,23 +204,25 @@ object KaliSetupManager {
         appendLine("export NO_UPDATE_NOTIFIER=1")
         appendLine("# <<< Claude Code 国内环境 <<<")
       }
-      val cmd = "sed -i '/Claude Code 国内环境（nhterm）/,/<<< Claude Code 国内环境 <<</d' /root/.bashrc; " +
-        "printf '%s' " + q(envBlock) + " >> /root/.bashrc"
-      log(suVal(chrootSh(cmd)).take(1000))
-      log("✓ 环境变量已写入 ~/.bashrc（重开终端生效）")
+      val cmd = "touch /root/.zshrc /root/.bashrc; " +
+        "for f in /root/.zshrc /root/.bashrc; do " +
+        "sed -i '/Claude Code 国内环境（nhterm）/,/<<< Claude Code 国内环境 <<</d' \"\$f\" 2>/dev/null; " +
+        "printf '%s' " + q(envBlock) + " >> \"\$f\"; " +
+        "done"
+      runStep("▶ 写入 Claude Code 国内环境变量", cmd, "环境变量已写入 ~/.zshrc 与 ~/.bashrc（重开终端生效）", 1000)
     }
 
     // 6) 主流 Agent：逐个检查，只安装用户勾选的那些喵
     for (ag in AGENTS) {
       if (ag.id !in selected) continue
-      log("▶ 安装 ${ag.name}（${ag.cmd}）")
-      val r = suVal(chrootSh(ag.cmd))
-      val tail = r.takeLast(800)
-      if (tail.isNotBlank()) log("    " + tail.replace("\n", "\n    "))
-      log("✓ ${ag.name} 安装完成")
+      runStep("▶ 安装 ${ag.name}（${ag.cmd}）", ag.cmd, "${ag.name} 安装完成", 800)
     }
 
-    log("✓ 全部选中的初始化步骤完成喵")
+    if (failed) {
+      log("✗ 部分步骤失败，请查看上面的日志")
+      return Result(false, sb.toString())
+    }
+    log("✓ 选中的项目全部完成喵")
     return Result(true, sb.toString())
   }
 
